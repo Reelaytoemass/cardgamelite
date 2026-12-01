@@ -130,7 +130,7 @@ function renderAuthGate() {
 function renderCasino() {
   return `<section class="casino-play">
     <div class="casino-play-heading"><div><button class="back-link" data-page="home">← Back to the table</button><div class="eyebrow">THE CASINO LOUNGE</div><h1>Blackjack <span>21</span></h1><p>Get closer to 21 than the dealer. Aces count as 1 or 11.</p></div><div class="balance-card"><span>YOUR PLAY CHIPS</span><b>🪙 ${state.blackjack.balance.toLocaleString()}</b><small>Just for fun — no real money</small></div></div>
-    <div class="blackjack-table"><div class="table-label">DEALER <span>${state.blackjack.active ? handTotal(state.blackjack.dealer) : '—'}</span></div><div class="playing-cards">${renderHand(state.blackjack.dealer, state.blackjack.active || state.blackjack.roundOver && state.blackjack.dealer.length > 0)}</div><div class="table-center"><span class="table-star">✦</span><span>${escapeHtml(state.blackjack.message)}</span><span class="table-star">✦</span></div><div class="playing-cards">${renderHand(state.blackjack.player, true)}</div><div class="table-label player-label">YOU <span>${state.blackjack.player.length ? handTotal(state.blackjack.player) : '—'}</span></div></div>
+    <div class="blackjack-table"><div class="table-label">DEALER <span>${state.blackjack.active ? cardValue(state.blackjack.dealer[0]) : state.blackjack.dealer.length ? handTotal(state.blackjack.dealer) : '—'}</span></div><div class="playing-cards">${renderHand(state.blackjack.dealer, !state.blackjack.active)}</div><div class="table-center"><span class="table-star">✦</span><span>${escapeHtml(state.blackjack.message)}</span><span class="table-star">✦</span></div><div class="playing-cards">${renderHand(state.blackjack.player, true)}</div><div class="table-label player-label">YOU <span>${state.blackjack.player.length ? handTotal(state.blackjack.player) : '—'}</span></div></div>
     <div class="blackjack-controls"><div class="bet-control"><span>BET</span><button data-action="bet-down" ${state.blackjack.active || state.blackjack.bet <= 10 ? 'disabled' : ''}>−</button><b>🪙 ${state.blackjack.bet}</b><button data-action="bet-up" ${state.blackjack.active || state.blackjack.bet >= 500 ? 'disabled' : ''}>+</button></div><div class="play-actions">${state.blackjack.active ? `<button class="button button-outline" data-action="hit">Hit</button><button class="button button-primary" data-action="stand">Stand</button>` : `<button class="button button-primary" data-action="deal" ${state.blackjack.balance < state.blackjack.bet ? 'disabled' : ''}>${state.blackjack.roundOver && state.blackjack.player.length ? 'Play again' : 'Deal cards'} ${icon('arrow', 16)}</button>`}</div></div>
     <div class="casino-disclaimer">${icon('lock', 15)} This is a just-for-fun game. Chips have no cash value and cannot be purchased or redeemed.</div>
   </section>`;
@@ -182,7 +182,7 @@ function renderHand(cards, reveal) {
 }
 
 function createTycoon() {
-  return { cash: 1200, position: 0, botPosition: 0, owned: {}, turn: 'you', pending: null, lastRoll: 0, message: 'You go first. Good luck!', log: ['A new game begins.'] };
+  return { cash: 1200, botCash: 1200, position: 0, botPosition: 0, owned: {}, turn: 'you', pending: null, lastRoll: 0, message: 'You go first. Good luck!', log: ['A new game begins.'] };
 }
 
 function createYahtzee() {
@@ -465,9 +465,12 @@ function tycoonBotTurn() {
     { name: 'Free Parking', type: 'rest' }, { name: 'Oak Avenue', type: 'property', price: 320, rent: 65 }, { name: 'Lucky Day', type: 'event' },
     { name: 'Sunset Blvd', type: 'property', price: 360, rent: 75 }, { name: 'City Tax', type: 'tax' }, { name: 'Grand Station', type: 'property', price: 400, rent: 90 },
   ];
-  if (game.botPosition < previous) game.cash += 200;
+  if (game.botPosition < previous) game.botCash += 200;
   const tile = botTrack[game.botPosition];
-  if (tile.type === 'property' && !game.owned[game.botPosition] && game.cash >= tile.price && Math.random() > 0.3) game.owned[game.botPosition] = 'bot';
+  if (tile.type === 'property' && !game.owned[game.botPosition] && game.botCash >= tile.price && Math.random() > 0.3) {
+    game.botCash -= tile.price;
+    game.owned[game.botPosition] = 'bot';
+  }
   else if (game.owned[game.botPosition] === 'you') game.cash += tile.rent;
   else if (tile.type === 'tax') game.cash = Math.max(0, game.cash - 100);
   game.log.push(`Neighbor rolled ${roll}: ${tile.name}.`);
