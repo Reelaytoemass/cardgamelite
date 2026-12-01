@@ -42,6 +42,105 @@ const games = [
   { id: 'solitaire', title: 'Solitaire', category: 'Card game', players: '1 player', time: '10 min', icon: '🂱', color: 'yellow', description: 'A little solo card break, whenever you need one.', status: 'Coming soon' },
 ];
 
+const tycoonSpaces = [
+  { name: 'GO', type: 'start', icon: '🚩' },
+  { name: 'Mediterranean Avenue', type: 'property', group: 'brown', price: 60, rent: 2 },
+  { name: 'Community Chest', type: 'chest', icon: '🎁' },
+  { name: 'Baltic Avenue', type: 'property', group: 'brown', price: 60, rent: 4 },
+  { name: 'Income Tax', type: 'tax', amount: 200, icon: '🧾' },
+  { name: 'Reading Railroad', type: 'railroad', price: 200, icon: '🚂' },
+  { name: 'Oriental Avenue', type: 'property', group: 'light-blue', price: 100, rent: 6 },
+  { name: 'Chance', type: 'chance', icon: '❔' },
+  { name: 'Vermont Avenue', type: 'property', group: 'light-blue', price: 100, rent: 6 },
+  { name: 'Connecticut Avenue', type: 'property', group: 'light-blue', price: 120, rent: 8 },
+  { name: 'Jail / Just Visiting', type: 'jail', icon: '🔒' },
+  { name: 'St. Charles Place', type: 'property', group: 'pink', price: 140, rent: 10 },
+  { name: 'Electric Company', type: 'utility', price: 150, icon: '💡' },
+  { name: 'States Avenue', type: 'property', group: 'pink', price: 140, rent: 10 },
+  { name: 'Virginia Avenue', type: 'property', group: 'pink', price: 160, rent: 12 },
+  { name: 'Pennsylvania Railroad', type: 'railroad', price: 200, icon: '🚂' },
+  { name: 'St. James Place', type: 'property', group: 'orange', price: 180, rent: 14 },
+  { name: 'Community Chest', type: 'chest', icon: '🎁' },
+  { name: 'Tennessee Avenue', type: 'property', group: 'orange', price: 180, rent: 14 },
+  { name: 'New York Avenue', type: 'property', group: 'orange', price: 200, rent: 16 },
+  { name: 'Free Parking', type: 'free', icon: '🅿️' },
+  { name: 'Kentucky Avenue', type: 'property', group: 'red', price: 220, rent: 18 },
+  { name: 'Chance', type: 'chance', icon: '❔' },
+  { name: 'Indiana Avenue', type: 'property', group: 'red', price: 220, rent: 18 },
+  { name: 'Illinois Avenue', type: 'property', group: 'red', price: 240, rent: 20 },
+  { name: 'B. & O. Railroad', type: 'railroad', price: 200, icon: '🚂' },
+  { name: 'Atlantic Avenue', type: 'property', group: 'yellow', price: 260, rent: 22 },
+  { name: 'Ventnor Avenue', type: 'property', group: 'yellow', price: 260, rent: 22 },
+  { name: 'Water Works', type: 'utility', price: 150, icon: '🚰' },
+  { name: 'Marvin Gardens', type: 'property', group: 'yellow', price: 280, rent: 24 },
+  { name: 'Go to Jail', type: 'go-to-jail', icon: '👮' },
+  { name: 'Pacific Avenue', type: 'property', group: 'green', price: 300, rent: 26 },
+  { name: 'North Carolina Avenue', type: 'property', group: 'green', price: 300, rent: 26 },
+  { name: 'Community Chest', type: 'chest', icon: '🎁' },
+  { name: 'Pennsylvania Avenue', type: 'property', group: 'green', price: 320, rent: 28 },
+  { name: 'Short Line', type: 'railroad', price: 200, icon: '🚂' },
+  { name: 'Chance', type: 'chance', icon: '❔' },
+  { name: 'Park Place', type: 'property', group: 'dark-blue', price: 350, rent: 35 },
+  { name: 'Luxury Tax', type: 'tax', amount: 100, icon: '💎' },
+  { name: 'Boardwalk', type: 'property', group: 'dark-blue', price: 400, rent: 50 },
+];
+
+const propertyGroupColors = {
+  brown: '#955b3b',
+  'light-blue': '#8dc9d5',
+  pink: '#d88cae',
+  orange: '#e69243',
+  red: '#d25349',
+  yellow: '#e5c546',
+  green: '#43845f',
+  'dark-blue': '#4665a3',
+};
+
+function boardGridPosition(index) {
+  if (index === 0) return { row: 11, col: 11 };
+  if (index <= 9) return { row: 11, col: 11 - index };
+  if (index === 10) return { row: 11, col: 1 };
+  if (index <= 19) return { row: 21 - index, col: 1 };
+  if (index === 20) return { row: 1, col: 1 };
+  if (index <= 29) return { row: 1, col: index - 19 };
+  if (index === 30) return { row: 1, col: 11 };
+  return { row: index - 29, col: 11 };
+}
+
+function calculateTycoonRent(game, space, dice) {
+  const tile = tycoonSpaces[space];
+  const ownerId = game.owned[space];
+  if (tile.type === 'railroad') {
+    const railroads = tycoonSpaces.reduce((total, item, index) => total + (item.type === 'railroad' && game.owned[index] === ownerId ? 1 : 0), 0);
+    return 25 * (2 ** Math.max(0, railroads - 1));
+  }
+  if (tile.type === 'utility') {
+    const utilities = tycoonSpaces.reduce((total, item, index) => total + (item.type === 'utility' && game.owned[index] === ownerId ? 1 : 0), 0);
+    return dice.reduce((sum, roll) => sum + roll, 0) * (utilities > 1 ? 10 : 4);
+  }
+  const monopoly = tycoonSpaces.every((item, index) => item.group !== tile.group || game.owned[index] === ownerId);
+  return tile.rent * (monopoly ? 2 : 1);
+}
+
+function drawTycoonCard(type) {
+  const cards = type === 'chance'
+    ? [
+      { amount: 0, description: 'advanced to GO and collected 🪙 200.', advanceToGo: true },
+      { amount: -15, description: 'paid a 🪙 15 speeding fine.' },
+      { amount: 50, description: 'collected a 🪙 50 dividend.' },
+      { amount: -50, description: 'paid 🪙 50 for repairs.' },
+      { amount: 0, description: 'went directly to Jail.', goToJail: true },
+    ]
+    : [
+      { amount: 200, description: 'collected 🪙 200 from a bank error.' },
+      { amount: 50, description: 'received a 🪙 50 beauty contest prize.' },
+      { amount: -50, description: 'paid a 🪙 50 doctor’s fee.' },
+      { amount: -100, description: 'paid 🪙 100 for hospital fees.' },
+      { amount: 0, description: 'went directly to Jail.', goToJail: true },
+    ];
+  return cards[Math.floor(Math.random() * cards.length)];
+}
+
 const state = {
   page: 'home',
   user: null,
@@ -578,27 +677,22 @@ function finishPoolShot(game, potted, scratched) {
 function renderTycoon() {
   if (state.roomInviteId && !state.tycoon) return renderTycoonJoin();
   const game = state.tycoon ?? createTycoon();
-  const track = [
-    { name: 'START', type: 'start', icon: '🚩' }, { name: 'Maple Lane', type: 'property', price: 180, rent: 35, icon: '🏡' },
-    { name: 'Community Chest', type: 'event', icon: '🎁' }, { name: 'Pine Street', type: 'property', price: 220, rent: 45, icon: '🌲' },
-    { name: 'City Tax', type: 'tax', icon: '🧾' }, { name: 'Harbor View', type: 'property', price: 280, rent: 55, icon: '⛵' },
-    { name: 'Free Parking', type: 'rest', icon: '🅿️' }, { name: 'Oak Avenue', type: 'property', price: 320, rent: 65, icon: '🌳' },
-    { name: 'Lucky Day', type: 'event', icon: '🍀' }, { name: 'Sunset Blvd', type: 'property', price: 360, rent: 75, icon: '🌇' },
-    { name: 'City Tax', type: 'tax', icon: '🧾' }, { name: 'Grand Station', type: 'property', price: 400, rent: 90, icon: '🚂' },
-  ];
-  const spots = [...track.slice(0, 4), ...track.slice(4, 7), ...track.slice(7, 10), ...track.slice(10, 12)];
   const currentPlayer = game.players[game.turnIndex];
   const myPlayer = game.players.find((player) => player.id === state.playerId);
   const myTurn = !game.ended && currentPlayer?.id === state.playerId;
   const ownedCount = Object.values(game.owned).filter((owner) => owner === state.playerId).length;
-  const inviteUrl = state.roomId ? roomInviteUrl(state.roomId) : '';
-  return `<section class="game-page"><div class="game-page-head"><div><button class="back-link" data-page="boards">← Back to games</button><div class="eyebrow">A FRIENDLY PROPERTY GAME</div><h1>Property <span>Tycoon</span></h1><p>Roll your way around town. Buy properties and collect rent.</p></div><div class="game-stats"><span>YOUR CASH</span><b>🪙 ${(myPlayer?.cash ?? 1200).toLocaleString()}</b><small>Properties: ${ownedCount}</small></div></div>
+  return `<section class="game-page"><div class="game-page-head"><div><button class="back-link" data-page="boards">← Back to games</button><div class="eyebrow">CLASSIC PROPERTY TRADING</div><h1>Property <span>Tycoon</span></h1><p>Play the complete 40-space classic U.S. property board.</p></div><div class="game-stats"><span>YOUR CASH</span><b>🪙 ${(myPlayer?.cash ?? 1500).toLocaleString()}</b><small>Properties: ${ownedCount}</small></div></div>
     ${game.mode === 'online' ? `<div class="room-banner"><div><span class="room-status-dot"></span><b>Online room</b><span>${game.players.filter((player) => player.kind === 'human').length} player${game.players.filter((player) => player.kind === 'human').length === 1 ? '' : 's'} · bots fill open seats</span></div><button class="button button-outline button-small" data-action="copy-invite">${icon('users', 14)} Copy invite link</button><button class="skip-buy" data-action="leave-room">Leave room</button><span class="room-code">${escapeHtml(state.roomId ?? '')}</span><span class="room-status-copy">${escapeHtml(state.roomStatus)}</span></div>` : `<div class="online-prompt"><span class="online-prompt-icon">${icon('users', 20)}</span><div><b>Want to play with friends?</b><span>Create an invite room. Friends can join from another device; bots fill the remaining seats.</span></div><button class="button button-outline button-small" data-action="create-room" ${!isFirebaseConfigured ? 'disabled title="Configure Firebase to enable online rooms"' : ''}>Create online room ${icon('arrow', 14)}</button></div>${!isFirebaseConfigured ? '<p class="online-config-note">Online rooms need Firebase configured in <code>.env</code>.</p>' : ''}`}
-    <div class="tycoon-layout"><div class="tycoon-board">${spots.map((tile, index) => {
-    const owner = game.owned[index];
+    <div class="tycoon-layout"><div class="tycoon-board">${tycoonSpaces.map((tile, index) => {
+    const ownerId = game.owned[index];
+    const owner = game.players.find((player) => player.id === ownerId);
     const playersHere = game.players.filter((player) => player.position === index);
-    return `<div class="property-tile ${tile.type} ${playersHere.length ? 'player-here' : ''} ${owner ? 'owned' : ''}"><span class="tile-icon">${tile.icon}</span><b>${tile.name}</b>${tile.price ? `<small>🪙 ${tile.price}</small>` : '<small>' + (tile.type === 'tax' ? 'Pay 100' : tile.type === 'start' ? 'Collect 200' : 'Draw a card') + '</small>'}${owner ? `<span class="owner-dot">${escapeHtml(game.players.find((player) => player.id === owner)?.name ?? 'Player')}</span>` : ''}${playersHere.map((player, markerIndex) => `<span class="player-marker ${player.kind === 'bot' ? 'bot-marker' : ''}" style="left:${5 + markerIndex * 12}px" title="${escapeHtml(player.name)}">●</span>`).join('')}</div>`;
-  }).join('')}<div class="tycoon-center"><span class="center-icon">🏘️</span><b>MAPLEWOOD</b><span>${escapeHtml(game.message)}</span><div class="dice-result">${game.lastRoll ? `🎲 ${game.lastRoll}` : '🎲 Roll to begin'}</div></div></div><aside class="tycoon-side"><div class="turn-card"><div class="eyebrow">${myTurn ? 'YOUR TURN' : `${escapeHtml(currentPlayer?.name ?? 'Waiting')}’S TURN`}</div><h2>${myTurn ? 'Make your move.' : `${escapeHtml(currentPlayer?.name ?? 'Neighbor')} is up.`}</h2><p>${escapeHtml(game.message)}</p><button class="button button-primary full-button" data-action="tycoon-roll" ${!myTurn || game.pending ? 'disabled' : ''}>${icon('dice', 17)} Roll the dice</button>${game.pending && myTurn ? `<button class="button button-outline full-button buy-button" data-action="tycoon-buy">Buy ${escapeHtml(game.pending.name)} · 🪙 ${game.pending.price}</button><button class="skip-buy" data-action="tycoon-skip">Pass on property</button>` : ''}<div class="player-list">${game.players.map((player) => `<div class="player-row"><span class="player-dot ${player.kind === 'bot' ? 'bot' : ''}"></span><span>${escapeHtml(player.name)}${player.id === state.playerId ? ' (you)' : ''}</span><span>🪙 ${player.cash}</span></div>`).join('')}</div><div class="log-list">${game.log.slice(-4).reverse().map((entry) => `<span>${escapeHtml(entry)}</span>`).join('')}</div></div><div class="turn-note">Pass Start to collect 🪙 200. Invite links work while the room creator stays connected.</div></aside></div></section>`;
+    const position = boardGridPosition(index);
+    const tileColor = tile.group ? propertyGroupColors[tile.group] : '';
+    const sideClass = index === 0 || index === 10 || index === 20 || index === 30 ? 'corner' : index < 10 ? 'bottom-side' : index < 20 ? 'left-side' : index < 30 ? 'top-side' : 'right-side';
+    const displayName = tile.name.replace(' Avenue', ' Ave.').replace(' Railroad', ' RR');
+    return `<div class="property-tile ${tile.type} ${sideClass} ${playersHere.length ? 'player-here' : ''} ${owner ? 'owned' : ''}" style="grid-row:${position.row};grid-column:${position.col};--tile-color:${tileColor}" title="${escapeHtml(tile.name)}">${tile.group ? '<span class="tile-color"></span>' : ''}${tile.icon ? `<span class="tile-icon">${tile.icon}</span>` : ''}<b>${escapeHtml(displayName)}</b>${tile.price ? `<small>${tile.type === 'property' ? '🪙 ' : ''}${tile.price}</small>` : tile.type === 'tax' ? `<small>Pay 🪙 ${tile.amount}</small>` : ''}${owner ? `<span class="owner-dot">${escapeHtml(owner.name)}</span>` : ''}${playersHere.map((player, markerIndex) => `<span class="player-marker ${player.kind === 'bot' ? 'bot-marker' : ''}" style="left:${5 + markerIndex * 12}px" title="${escapeHtml(player.name)}">●</span>`).join('')}</div>`;
+  }).join('')}<div class="tycoon-center"><span class="center-icon">🎲</span><b>PROPERTY TYCOON</b><span>${escapeHtml(game.message)}</span><div class="dice-result">${game.lastRoll?.length ? `🎲 ${game.lastRoll.join(' + ')} = ${game.lastRoll.reduce((sum, roll) => sum + roll, 0)}` : 'Classic 40-space board'}</div></div></div><aside class="tycoon-side"><div class="turn-card"><div class="eyebrow">${myTurn ? 'YOUR TURN' : `${escapeHtml(currentPlayer?.name ?? 'Waiting')}’S TURN`}</div><h2>${myTurn ? 'Make your move.' : `${escapeHtml(currentPlayer?.name ?? 'Neighbor')} is up.`}</h2><p>${escapeHtml(game.message)}</p><button class="button button-primary full-button" data-action="tycoon-roll" ${!myTurn || game.pending || game.ended ? 'disabled' : ''}>${icon('dice', 17)} ${currentPlayer?.inJail ? 'Roll for doubles' : 'Roll the dice'}</button>${game.pending && myTurn ? `<button class="button button-outline full-button buy-button" data-action="tycoon-buy">Buy ${escapeHtml(game.pending.name)} · 🪙 ${game.pending.price}</button><button class="skip-buy" data-action="tycoon-skip">Pass on property</button>` : ''}${myTurn && currentPlayer?.inJail ? `<button class="button button-outline full-button buy-button" data-action="tycoon-jail-pay">Pay 🪙 50 bail</button>` : ''}<div class="player-list">${game.players.map((player) => `<div class="player-row"><span class="player-dot ${player.kind === 'bot' ? 'bot' : ''}"></span><span>${escapeHtml(player.name)}${player.id === state.playerId ? ' (you)' : ''}${player.inJail ? ' · in jail' : ''}</span><span>🪙 ${player.cash}</span></div>`).join('')}</div><div class="log-list">${game.log.slice(-4).reverse().map((entry) => `<span>${escapeHtml(entry)}</span>`).join('')}</div></div><div class="turn-note">Classic US board spaces and prices. Houses and hotels are not included yet. In online rooms, keep the host connected.</div></aside></div></section>`;
 }
 
 function renderTycoonJoin() {
@@ -637,15 +731,15 @@ function createTycoon() {
     mode: 'solo',
     hostId: playerId,
     players: [
-      { id: playerId, name: 'You', kind: 'human', cash: 1200, position: 0 },
-      { id: 'bot-1', name: 'Neighbor', kind: 'bot', cash: 1200, position: 0 },
+      { id: playerId, name: 'You', kind: 'human', cash: 1500, position: 0, doubles: 0, jailTurns: 0 },
+      { id: 'bot-1', name: 'Neighbor', kind: 'bot', cash: 1500, position: 0, doubles: 0, jailTurns: 0 },
     ],
     turnIndex: 0,
     owned: {},
     pending: null,
-    lastRoll: 0,
     message: 'You go first. Good luck!',
     log: ['A new game begins.'],
+    lastRoll: [],
   };
 }
 
@@ -870,6 +964,7 @@ function onAction(button) {
   if (action === 'tycoon-roll') submitTycoonAction('roll');
   if (action === 'tycoon-buy') submitTycoonAction('buy');
   if (action === 'tycoon-skip') submitTycoonAction('skip');
+  if (action === 'tycoon-jail-pay') submitTycoonAction('jail-pay');
   if (action === 'yahtzee-roll') yahtzeeRoll();
   if (action === 'hold-die') {
     const index = Number(button.dataset.index);
@@ -891,13 +986,6 @@ function onAction(button) {
   render();
 }
 
-const tycoonSpaces = [
-  { name: 'START', type: 'start' }, { name: 'Maple Lane', type: 'property', price: 180, rent: 35 }, { name: 'Community Chest', type: 'event' },
-  { name: 'Pine Street', type: 'property', price: 220, rent: 45 }, { name: 'City Tax', type: 'tax' }, { name: 'Harbor View', type: 'property', price: 280, rent: 55 },
-  { name: 'Free Parking', type: 'rest' }, { name: 'Oak Avenue', type: 'property', price: 320, rent: 65 }, { name: 'Lucky Day', type: 'event' },
-  { name: 'Sunset Blvd', type: 'property', price: 360, rent: 75 }, { name: 'City Tax', type: 'tax' }, { name: 'Grand Station', type: 'property', price: 400, rent: 90 },
-];
-
 function currentTycoonPlayer() {
   return state.tycoon?.players[state.tycoon.turnIndex];
 }
@@ -917,42 +1005,105 @@ function applyTycoonAction(playerId, action, actorUid) {
   const game = state.tycoon;
   const player = currentTycoonPlayer();
   if (!game || player?.id !== playerId) return;
-  if (game.mode === 'online' && player.authUid !== actorUid) return;
+  if (game.mode === 'online' && player.kind === 'human' && player.authUid !== actorUid) return;
   if (action === 'roll' && !game.pending) {
-    const roll = Math.floor(Math.random() * 6) + 1;
+    const dice = [Math.floor(Math.random() * 6) + 1, Math.floor(Math.random() * 6) + 1];
+    const roll = dice[0] + dice[1];
+    const isDouble = dice[0] === dice[1];
+    game.lastRoll = dice;
+    if (player.inJail) {
+      if (isDouble) {
+        player.inJail = false;
+        player.jailTurns = 0;
+        game.message = `${player.name} rolled doubles and is out of jail.`;
+      } else {
+        player.jailTurns = (player.jailTurns ?? 0) + 1;
+        if (player.jailTurns >= 3) {
+          if (player.cash >= 50) {
+            player.cash -= 50;
+            player.inJail = false;
+            player.jailTurns = 0;
+            game.message = `${player.name} paid 🪙 50 after three failed attempts.`;
+          } else {
+            game.message = `${player.name} cannot afford bail.`;
+            advanceTycoonTurn();
+            syncTycoonGame();
+            return;
+          }
+        } else {
+          game.message = `${player.name} did not roll doubles and remains in jail (${player.jailTurns}/3).`;
+          advanceTycoonTurn();
+          syncTycoonGame();
+          return;
+        }
+      }
+    } else if (isDouble) {
+      player.doubles = (player.doubles ?? 0) + 1;
+      if (player.doubles >= 3) {
+        player.position = 10;
+        player.inJail = true;
+        player.jailTurns = 0;
+        player.doubles = 0;
+        game.message = `${player.name} rolled three doubles and goes directly to jail.`;
+        game.log.push(game.message);
+        advanceTycoonTurn();
+        syncTycoonGame();
+        return;
+      }
+    } else {
+      player.doubles = 0;
+    }
     const previous = player.position;
-    player.position = (player.position + roll) % tycoonSpaces.length;
-    game.lastRoll = roll;
+    player.position = (player.position + roll) % 40;
+    const passedGo = player.position < previous;
+    if (passedGo) player.cash += 200;
     const tile = tycoonSpaces[player.position];
-    if (player.position < previous) player.cash += 200;
     const ownerId = game.owned[player.position];
-    if (tile.type === 'property' && !ownerId) {
+    if (['property', 'railroad', 'utility'].includes(tile.type) && !ownerId) {
       if (player.cash >= tile.price) {
         game.pending = { space: player.position, name: tile.name, price: tile.price };
-        game.message = `${player.name} landed on ${tile.name}. Buy it or pass?`;
+        game.message = `${player.name} rolled ${dice.join(' + ')} and landed on ${tile.name}. Buy it or pass?`;
       } else {
         game.message = `${player.name} landed on ${tile.name}, but needs more cash to buy it.`;
       }
     } else if (ownerId && ownerId !== player.id) {
       const owner = game.players.find((candidate) => candidate.id === ownerId);
-      const rent = Math.min(tile.rent ?? 0, player.cash);
+      const rent = Math.min(calculateTycoonRent(game, player.position, dice), player.cash);
       player.cash -= rent;
       if (owner) owner.cash += rent;
       game.message = `${player.name} paid 🪙 ${rent} rent at ${tile.name}.`;
     } else if (tile.type === 'tax') {
-      const tax = Math.min(100, player.cash);
+      const tax = Math.min(tile.amount, player.cash);
       player.cash -= tax;
-      game.message = `${player.name} paid 🪙 ${tax} city tax.`;
-    } else if (tile.type === 'event') {
-      const amount = Math.random() > 0.5 ? 100 : -75;
-      player.cash = Math.max(0, player.cash + amount);
-      game.message = amount > 0 ? `${player.name} collected a 🪙 100 community bonus.` : `${player.name} paid 🪙 75 for repairs.`;
+      game.message = `${player.name} paid 🪙 ${tax} ${tile.name}.`;
+    } else if (tile.type === 'chance' || tile.type === 'chest') {
+      const card = drawTycoonCard(tile.type);
+      player.cash = Math.max(0, player.cash + card.amount);
+      if (card.goToJail) {
+        player.position = 10;
+        player.inJail = true;
+        player.jailTurns = 0;
+      } else if (card.advanceToGo) {
+        player.cash += 200;
+        player.position = 0;
+      }
+      game.message = `${tile.name}: ${player.name} ${card.description}`;
+    } else if (tile.type === 'go-to-jail') {
+      player.position = 10;
+      player.inJail = true;
+      player.jailTurns = 0;
+      player.doubles = 0;
+      game.message = `${player.name} goes directly to jail.`;
     } else {
-      game.message = tile.type === 'start' ? `${player.name} landed on Start.` : `${player.name} stopped at ${tile.name}.`;
+      game.message = tile.type === 'start'
+        ? `${player.name} landed on GO.`
+        : tile.type === 'jail'
+          ? `${player.name} is just visiting jail.`
+          : `A quiet stop at ${tile.name}.`;
     }
-    if (player.position < previous) game.message += ' Passed Start — collected 🪙 200!';
-    game.log.push(`${player.name} rolled ${roll}: ${tile.name}.`);
-    if (!game.pending) advanceTycoonTurn();
+    if (passedGo) game.message += ' Passed GO — collected 🪙 200!';
+    game.log.push(`${player.name} rolled ${dice.join(' + ')}: ${tile.name}.`);
+    if (!game.pending && (!isDouble || player.inJail)) advanceTycoonTurn();
   } else if (action === 'buy' && game.pending) {
     const property = game.pending;
     if (player.cash < property.price || game.owned[property.space]) return;
@@ -961,10 +1112,16 @@ function applyTycoonAction(playerId, action, actorUid) {
     game.message = `${player.name} bought ${property.name}!`;
     game.log.push(`${player.name} bought ${property.name}.`);
     game.pending = null;
-    advanceTycoonTurn();
+    if (!(player.doubles && !player.inJail)) advanceTycoonTurn();
   } else if (action === 'skip' && game.pending) {
     game.message = `${player.name} passed on ${game.pending.name}.`;
     game.pending = null;
+    if (!(player.doubles && !player.inJail)) advanceTycoonTurn();
+  } else if (action === 'jail-pay' && player.inJail && player.cash >= 50) {
+    player.cash -= 50;
+    player.inJail = false;
+    player.jailTurns = 0;
+    game.message = `${player.name} paid 🪙 50 bail and is out of jail.`;
     advanceTycoonTurn();
   } else {
     return;
@@ -1011,15 +1168,15 @@ async function createTycoonRoom() {
       hostId: playerId,
       hostUid: user.uid,
       players: [
-        { id: playerId, authUid: user.uid, name: 'Host', kind: 'human', cash: 1200, position: 0 },
-        ...Array.from({ length: 3 }, (_, index) => ({ id: `bot-${index + 1}`, name: `Neighbor ${index + 1}`, kind: 'bot', cash: 1200, position: 0 })),
+        { id: playerId, authUid: user.uid, name: 'Host', kind: 'human', cash: 1500, position: 0, doubles: 0, jailTurns: 0 },
+        ...Array.from({ length: 3 }, (_, index) => ({ id: `bot-${index + 1}`, name: `Neighbor ${index + 1}`, kind: 'bot', cash: 1500, position: 0, doubles: 0, jailTurns: 0 })),
       ],
       turnIndex: 0,
       owned: {},
       pending: null,
-      lastRoll: 0,
       message: 'Invite friends to join. Bots fill any empty seats.',
       log: ['A new online room is ready.'],
+      lastRoll: [],
     };
     state.roomId = roomId;
     state.roomInviteId = null;
