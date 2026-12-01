@@ -199,24 +199,30 @@ h1, h2, h3, p { margin-top: 0; }
 .game-page-head .back-link { margin-bottom: 20px; }
 .game-stats { min-width: 145px; }
 .tycoon-layout { display: grid; grid-template-columns: 1.25fr .75fr; gap: 19px; align-items: start; }
-.tycoon-board { position: relative; min-height: 440px; display: grid; grid-template-columns: repeat(4, 1fr); grid-template-rows: repeat(4, 1fr); gap: 5px; padding: 10px; border: 1px solid #e4e6df; border-radius: 14px; background: #e8ece4; }
-.property-tile { position: relative; min-height: 95px; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 3px; padding: 6px 3px; border: 1px solid #e2e5dd; border-radius: 8px; background: white; text-align: center; }
-.property-tile:nth-child(5) { grid-column: 4; grid-row: 2; }.property-tile:nth-child(6) { grid-column: 4; grid-row: 3; }.property-tile:nth-child(7) { grid-column: 4; grid-row: 4; }.property-tile:nth-child(8) { grid-column: 3; grid-row: 4; }.property-tile:nth-child(9) { grid-column: 2; grid-row: 4; }.property-tile:nth-child(10) { grid-column: 1; grid-row: 4; }.property-tile:nth-child(11) { grid-column: 1; grid-row: 3; }.property-tile:nth-child(12) { grid-column: 1; grid-row: 2; }
-.property-tile.start { background: #e1f0e6; border-color: #cbdece; }
-.property-tile.event { background: #fcf4e5; }
-.property-tile.tax { background: #f8eae5; }
-.property-tile.rest { background: #ecedf8; }
-.property-tile b { font-size: 8px; }
-.property-tile small { color: #929a91; font-size: 7px; }
-.tile-icon { font-size: 19px; }
+.tycoon-board { width: 100%; aspect-ratio: 1; display: grid; grid-template-columns: repeat(11, minmax(0, 1fr)); grid-template-rows: repeat(11, minmax(0, 1fr)); gap: 2px; padding: 6px; border: 1px solid #d6dacd; border-radius: 11px; background: #dfe5da; }
+.property-tile { position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 1px; padding: 3px 2px; overflow: hidden; border: 1px solid #dfe3d9; background: #fffefa; text-align: center; }
+.property-tile.start, .property-tile.jail, .property-tile.free, .property-tile.go-to-jail { background: #f4f1e7; }
+.property-tile.chance { background: #fff8df; }
+.property-tile.chest { background: #edf4ef; }
+.property-tile.tax { background: #f8ece5; }
+.property-tile.corner { z-index: 1; justify-content: center; gap: 3px; border-radius: 4px; }
+.property-tile.corner b { max-width: 100%; font-size: clamp(6px, .75vw, 9px); font-weight: 800; }
+.property-tile b { max-width: 100%; font-size: clamp(5px, .66vw, 8px); line-height: 1.12; overflow-wrap: anywhere; }
+.property-tile small { color: #6f786e; font-size: clamp(5px, .55vw, 7px); line-height: 1.1; }
+.tile-icon { font-size: clamp(9px, 1.35vw, 17px); line-height: 1; }
+.tile-color { position: absolute; top: 0; left: 0; width: 100%; height: 15%; min-height: 4px; background: var(--tile-color); }
+.left-side .tile-color { top: 0; left: 0; width: 15%; height: 100%; }
+.right-side .tile-color { top: 0; right: 0; left: auto; width: 15%; height: 100%; }
+.top-side .tile-color { top: auto; bottom: 0; }
+.corner .tile-color { display: none; }
 .property-tile.player-here { box-shadow: 0 0 0 2px #43836a; }
-.owner-dot { position: absolute; top: 3px; right: 4px; color: var(--green); font-size: 6px; font-weight: 800; }
+.owner-dot { position: absolute; top: 1px; right: 1px; max-width: 80%; overflow: hidden; color: var(--green); font-size: 5px; font-weight: 800; text-overflow: ellipsis; white-space: nowrap; }
 .player-marker { position: absolute; bottom: 4px; left: 5px; color: #d16d55; font-size: 10px; }
 .bot-marker { position: absolute; right: 5px; bottom: 4px; color: #557fa1; font-size: 10px; }
-.tycoon-center { position: absolute; inset: 30% 26%; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 5px; border-radius: 13px; background: #dde7d8; color: #55705c; text-align: center; }
+.tycoon-center { grid-row: 2 / 11; grid-column: 2 / 11; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 8px; padding: 12px; border-radius: 8px; background: #e7eee3; color: #55705c; text-align: center; }
 .center-icon { font-size: 29px; }
-.tycoon-center b { font-family: Manrope,sans-serif; font-size: 11px; letter-spacing: 1px; }
-.tycoon-center > span:nth-last-child(2) { max-width: 150px; color: #748378; font-size: 8px; line-height: 1.4; }
+.tycoon-center b { font-family: Manrope,sans-serif; font-size: clamp(10px, 1.5vw, 18px); letter-spacing: 1px; }
+.tycoon-center > span:nth-last-child(2) { max-width: 300px; color: #748378; font-size: clamp(8px, 1vw, 12px); line-height: 1.5; }
 .dice-result { margin-top: 6px; color: #4a6552; font-size: 9px; font-weight: 700; }
 .turn-card { padding: 20px; border: 1px solid #e6e9e3; border-radius: 12px; background: white; }
 .turn-card h2 { margin: 8px 0 6px; font-family: Manrope,sans-serif; font-size: 18px; }
@@ -315,9 +321,6 @@ h1, h2, h3, p { margin-top: 0; }
   .auth-form-wrap { padding: 31px 25px; }
   .auth-illustration { padding: 32px 27px; }
   .tycoon-layout { grid-template-columns: 1.1fr .9fr; gap: 11px; }
-  .tycoon-board { min-height: 390px; }
-  .property-tile { min-height: 83px; }
-  .tycoon-center { inset: 31% 25%; }
 }
 @media (max-width: 600px) {
   main { padding: 0 17px 40px; }
@@ -402,9 +405,9 @@ h1, h2, h3, p { margin-top: 0; }
   .room-banner { flex-wrap: wrap; gap: 8px; }
   .room-banner > div { flex: 1 1 100%; }
   .room-banner .skip-buy { margin-left: 0; }
-  .tycoon-board { min-height: 370px; }
-  .property-tile { min-height: 75px; }
-  .tycoon-center { inset: 31% 25%; }
+  .property-tile.corner b { font-size: 6px; }
+  .property-tile b { font-size: 5px; }
+  .property-tile small { font-size: 5px; }
   .turn-card { padding: 16px; }
   .yahtzee-layout { grid-template-columns: 1fr; }
   .yahtzee-play { min-height: 220px; }

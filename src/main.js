@@ -31,7 +31,7 @@ const icon = (name, size = 20) => {
 };
 
 const games = [
-  { id: 'tycoon', title: 'Property Tycoon', category: 'Board game', players: '1–4 players', time: '20 min', icon: '🏡', color: 'peach', description: 'Roll the dice, buy up the neighborhood, and make every turn count.', status: 'Play now' },
+  { id: 'tycoon', title: 'Property Tycoon', category: 'Board game', players: '1–4 players', time: '20 min', icon: '🏡', color: 'peach', description: 'Tour the complete 40-space classic U.S. board and build your property empire.', status: 'Play now' },
   { id: 'yahtzee', title: 'Yahtzee', category: 'Dice game', players: '1–6 players', time: '15 min', icon: '🎲', color: 'blue', description: 'Pick your dice, chase the perfect roll, and fill out your scorecard.', status: 'Play now' },
   { id: 'checkers', title: 'Checkers', category: 'Strategy', players: '2 players', time: '15 min', icon: '🔴', color: 'lavender', description: 'Jump pieces, crown kings, and outplay a friend at the board.', status: 'Play now' },
   { id: 'chess', title: 'Chess', category: 'Strategy', players: '2 players', time: '30 min', icon: '♟️', color: 'mint', description: 'Classic chess with legal moves, check, and checkmate.', status: 'Play now' },
@@ -690,7 +690,7 @@ function renderTycoon() {
     const position = boardGridPosition(index);
     const tileColor = tile.group ? propertyGroupColors[tile.group] : '';
     const sideClass = index === 0 || index === 10 || index === 20 || index === 30 ? 'corner' : index < 10 ? 'bottom-side' : index < 20 ? 'left-side' : index < 30 ? 'top-side' : 'right-side';
-    const displayName = tile.name.replace(' Avenue', ' Ave.').replace(' Railroad', ' RR');
+    const displayName = tile.name;
     return `<div class="property-tile ${tile.type} ${sideClass} ${playersHere.length ? 'player-here' : ''} ${owner ? 'owned' : ''}" style="grid-row:${position.row};grid-column:${position.col};--tile-color:${tileColor}" title="${escapeHtml(tile.name)}">${tile.group ? '<span class="tile-color"></span>' : ''}${tile.icon ? `<span class="tile-icon">${tile.icon}</span>` : ''}<b>${escapeHtml(displayName)}</b>${tile.price ? `<small>${tile.type === 'property' ? '🪙 ' : ''}${tile.price}</small>` : tile.type === 'tax' ? `<small>Pay 🪙 ${tile.amount}</small>` : ''}${owner ? `<span class="owner-dot">${escapeHtml(owner.name)}</span>` : ''}${playersHere.map((player, markerIndex) => `<span class="player-marker ${player.kind === 'bot' ? 'bot-marker' : ''}" style="left:${5 + markerIndex * 12}px" title="${escapeHtml(player.name)}">●</span>`).join('')}</div>`;
   }).join('')}<div class="tycoon-center"><span class="center-icon">🎲</span><b>PROPERTY TYCOON</b><span>${escapeHtml(game.message)}</span><div class="dice-result">${game.lastRoll?.length ? `🎲 ${game.lastRoll.join(' + ')} = ${game.lastRoll.reduce((sum, roll) => sum + roll, 0)}` : 'Classic 40-space board'}</div></div></div><aside class="tycoon-side"><div class="turn-card"><div class="eyebrow">${myTurn ? 'YOUR TURN' : `${escapeHtml(currentPlayer?.name ?? 'Waiting')}’S TURN`}</div><h2>${myTurn ? 'Make your move.' : `${escapeHtml(currentPlayer?.name ?? 'Neighbor')} is up.`}</h2><p>${escapeHtml(game.message)}</p><button class="button button-primary full-button" data-action="tycoon-roll" ${!myTurn || game.pending || game.ended ? 'disabled' : ''}>${icon('dice', 17)} ${currentPlayer?.inJail ? 'Roll for doubles' : 'Roll the dice'}</button>${game.pending && myTurn ? `<button class="button button-outline full-button buy-button" data-action="tycoon-buy">Buy ${escapeHtml(game.pending.name)} · 🪙 ${game.pending.price}</button><button class="skip-buy" data-action="tycoon-skip">Pass on property</button>` : ''}${myTurn && currentPlayer?.inJail ? `<button class="button button-outline full-button buy-button" data-action="tycoon-jail-pay">Pay 🪙 50 bail</button>` : ''}<div class="player-list">${game.players.map((player) => `<div class="player-row"><span class="player-dot ${player.kind === 'bot' ? 'bot' : ''}"></span><span>${escapeHtml(player.name)}${player.id === state.playerId ? ' (you)' : ''}${player.inJail ? ' · in jail' : ''}</span><span>🪙 ${player.cash}</span></div>`).join('')}</div><div class="log-list">${game.log.slice(-4).reverse().map((entry) => `<span>${escapeHtml(entry)}</span>`).join('')}</div></div><div class="turn-note">Classic US board spaces and prices. Houses and hotels are not included yet. In online rooms, keep the host connected.</div></aside></div></section>`;
 }
@@ -1121,8 +1121,7 @@ function applyTycoonAction(playerId, action, actorUid) {
     player.cash -= 50;
     player.inJail = false;
     player.jailTurns = 0;
-    game.message = `${player.name} paid 🪙 50 bail and is out of jail.`;
-    advanceTycoonTurn();
+    game.message = `${player.name} paid 🪙 50 bail. Roll the dice to move.`;
   } else {
     return;
   }

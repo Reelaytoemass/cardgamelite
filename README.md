@@ -73,7 +73,7 @@ Build the production site with `npm run build`.
 
 ## Games
 
-- **Property Tycoon:** a small, original property-trading board game with a computer-controlled neighbor.
+- **Property Tycoon:** a property-trading game using all 40 classic U.S. board spaces, names, prices, base rents, color groups, railroads, utilities, taxes, and jail. This version does not yet include houses, hotels, mortgages, auctions, or player trading.
 - **Online Property Tycoon:** create a room and share its invite link; up to four people can play, with bots filling open seats. Rooms are temporary and the creator must stay connected.
 - **Yahtzee:** a five-dice scorecard game.
 - **Chess:** local two-player chess with legal moves, check, checkmate, and queen promotion.
