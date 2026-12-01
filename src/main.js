@@ -5,8 +5,8 @@ import {
   signInAnonymously,
   signInWithEmailAndPassword,
   signOut as firebaseSignOut,
-} from 'firebase/auth';
-import { onChildAdded, onValue, push, ref, remove, set } from 'firebase/database';
+} from '@firebase/auth';
+import { onChildAdded, onValue, push, ref, remove, set } from '@firebase/database';
 import { firebaseAuth, isFirebaseConfigured, realtimeDb } from './lib/firebase.js';
 
 const icon = (name, size = 20) => {
@@ -59,8 +59,9 @@ const state = {
 };
 
 const app = document.querySelector('#app');
-let tycoonChannel = null;
+let tycoonUnsubscribers = [];
 let tycoonBotTimer = null;
+let tycoonWriteQueue = Promise.resolve();
 
 function render() {
   const accountUser = state.user && !state.user.isAnonymous;
@@ -129,7 +130,7 @@ function renderAuthGate() {
     <div class="casino-heading"><div><div class="eyebrow"><span class="eyebrow-dot"></span> THE CASINO LOUNGE</div><h1>A little luck.<br/><span>A lot of fun.</span></h1><p>Classic casino-style games, played just for fun with virtual chips. No real-money gambling.</p></div><div class="casino-art"><span>♠</span><span>♥</span><span>♣</span><span>♦</span><div class="casino-chip">21</div></div></div>
     <div class="auth-panel"><div class="auth-illustration"><div class="auth-lock">${icon('lock', 23)}</div><div class="eyebrow">MEMBERS’ TABLE</div><h2>Your seat is<br/>waiting.</h2><p>Sign in to play Blackjack and join the casino lounge.</p><div class="auth-benefits"><span>${icon('check', 15)} Private, account-based access</span><span>${icon('check', 15)} Virtual chips only</span><span>${icon('check', 15)} No real-money play</span></div></div>
       <div class="auth-form-wrap"><div class="auth-form-heading"><h2>Welcome to the lounge</h2><p>Sign in or create your account to continue.</p></div>
-        ${!configured ? `<div class="config-notice"><b>Almost ready to connect</b><span>Add your Supabase project URL and anon key to a local <code>.env</code> file, then restart the app. Your casino stays locked until then.</span></div>` : ''}
+        ${!configured ? `<div class="config-notice"><b>Almost ready to connect</b><span>Add your Firebase web app config to a local <code>.env</code> file, then restart the app. Your casino stays locked until then.</span></div>` : ''}
         <div class="form-message" role="status">${escapeHtml(state.notice)}</div>
         <form id="auth-form">
           <label for="auth-email">Email address</label><div class="input-wrap">${icon('mail', 17)}<input id="auth-email" name="email" type="email" placeholder="you@example.com" autocomplete="email" required ${!configured || state.authBusy ? 'disabled' : ''}></div>
@@ -174,7 +175,7 @@ function renderTycoon() {
   const spots = [...track.slice(0, 4), ...track.slice(4, 7), ...track.slice(7, 10), ...track.slice(10, 12)];
   const currentPlayer = game.players[game.turnIndex];
   const myPlayer = game.players.find((player) => player.id === state.playerId);
-  const myTurn = currentPlayer?.id === state.playerId;
+  const myTurn = !game.ended && currentPlayer?.id === state.playerId;
   const ownedCount = Object.values(game.owned).filter((owner) => owner === state.playerId).length;
   const inviteUrl = state.roomId ? roomInviteUrl(state.roomId) : '';
   return `<section class="game-page"><div class="game-page-head"><div><button class="back-link" data-page="boards">← Back to games</button><div class="eyebrow">A FRIENDLY PROPERTY GAME</div><h1>Property <span>Tycoon</span></h1><p>Roll your way around town. Buy properties and collect rent.</p></div><div class="game-stats"><span>YOUR CASH</span><b>🪙 ${(myPlayer?.cash ?? 1200).toLocaleString()}</b><small>Properties: ${ownedCount}</small></div></div>
@@ -355,23 +356,25 @@ function bindEvents() {
 }
 
 async function signIn(email, password) {
-  if (!supabase || state.authBusy) return;
+  if (!firebaseAuth || state.authBusy) return;
   state.authBusy = true;
   state.notice = '';
   render();
-  const { data, error } = await supabase.auth.signInWithPassword({ email, password });
-  state.authBusy = false;
-  if (error) state.notice = error.message;
-  else {
-    state.user = data.user;
+  try {
+    const credential = await signInWithEmailAndPassword(firebaseAuth, email, password);
+    state.user = credential.user;
     state.notice = '';
+  } catch (error) {
+    state.notice = error.message;
+  } finally {
+    state.authBusy = false;
   }
   render();
 }
 
 async function signUp() {
   const form = app.querySelector('#auth-form');
-  if (!supabase || !form || state.authBusy) return;
+  if (!firebaseAuth || !form || state.authBusy) return;
   const formData = new FormData(form);
   const email = String(formData.get('email') ?? '');
   const password = String(formData.get('password') ?? '');
@@ -383,24 +386,28 @@ async function signUp() {
   state.authBusy = true;
   state.notice = '';
   render();
-  const { data, error } = await supabase.auth.signUp({ email, password });
-  state.authBusy = false;
-  if (error) state.notice = error.message;
-  else if (data.session) {
-    state.user = data.user;
+  try {
+    const credential = await createUserWithEmailAndPassword(firebaseAuth, email, password);
+    state.user = credential.user;
     state.notice = '';
-  } else state.notice = 'Check your email to confirm your account, then sign in.';
+  } catch (error) {
+    state.notice = error.message;
+  } finally {
+    state.authBusy = false;
+  }
   render();
 }
 
 async function signOut() {
-  if (!supabase) return;
-  const { error } = await supabase.auth.signOut();
-  if (error) state.notice = error.message;
-  else {
+  if (!firebaseAuth) return;
+  try {
+    if (state.tycoon?.mode === 'online') await leaveTycoonRoom();
+    await firebaseSignOut(firebaseAuth);
     state.user = null;
     state.page = 'casino';
     state.notice = '';
+  } catch (error) {
+    state.notice = error.message;
   }
   render();
 }
@@ -469,16 +476,17 @@ function submitTycoonAction(action) {
   const currentPlayer = currentTycoonPlayer();
   if (!game || currentPlayer?.id !== state.playerId || currentPlayer.kind !== 'human') return;
   if (game.mode === 'online' && !state.roomHost) {
-    sendRoomMessage('action', { playerId: state.playerId, action });
+    sendTycoonAction(action);
     return;
   }
-  applyTycoonAction(state.playerId, action);
+  applyTycoonAction(state.playerId, action, firebaseAuth?.currentUser?.uid);
 }
 
-function applyTycoonAction(playerId, action) {
+function applyTycoonAction(playerId, action, actorUid) {
   const game = state.tycoon;
   const player = currentTycoonPlayer();
   if (!game || player?.id !== playerId) return;
+  if (game.mode === 'online' && player.authUid !== actorUid) return;
   if (action === 'roll' && !game.pending) {
     const roll = Math.floor(Math.random() * 6) + 1;
     const previous = player.position;
@@ -557,42 +565,61 @@ function scheduleTycoonBotTurn() {
   }, 850);
 }
 
-function createTycoonRoom() {
-  if (!supabase || !isSupabaseConfigured) {
-    state.notice = 'Configure Supabase in .env to create an online room.';
+async function createTycoonRoom() {
+  if (!realtimeDb || !isFirebaseConfigured) {
+    state.notice = 'Configure Firebase in .env to create an online room.';
     render();
     return;
   }
-  const roomId = crypto.randomUUID();
-  const playerId = crypto.randomUUID();
-  state.tycoon = {
-    mode: 'online',
-    hostId: playerId,
-    players: [
-      { id: playerId, name: 'Host', kind: 'human', cash: 1200, position: 0 },
-      ...Array.from({ length: 3 }, (_, index) => ({ id: `bot-${index + 1}`, name: `Neighbor ${index + 1}`, kind: 'bot', cash: 1200, position: 0 })),
-    ],
-    turnIndex: 0,
-    owned: {},
-    pending: null,
-    lastRoll: 0,
-    message: 'Invite friends to join. Bots fill any empty seats.',
-    log: ['A new online room is ready.'],
-  };
-  state.roomId = roomId;
-  state.roomInviteId = null;
-  state.playerId = playerId;
-  state.roomHost = true;
-  state.roomStatus = 'Connecting to the room…';
-  state.onlinePeers = {};
-  state.notice = '';
-  connectTycoonChannel(roomId, playerId, 'Host', true);
-  render();
+  try {
+    const user = await ensureFirebaseUser();
+    const roomId = crypto.randomUUID();
+    const playerId = crypto.randomUUID();
+    state.tycoon = {
+      mode: 'online',
+      hostId: playerId,
+      hostUid: user.uid,
+      players: [
+        { id: playerId, authUid: user.uid, name: 'Host', kind: 'human', cash: 1200, position: 0 },
+        ...Array.from({ length: 3 }, (_, index) => ({ id: `bot-${index + 1}`, name: `Neighbor ${index + 1}`, kind: 'bot', cash: 1200, position: 0 })),
+      ],
+      turnIndex: 0,
+      owned: {},
+      pending: null,
+      lastRoll: 0,
+      message: 'Invite friends to join. Bots fill any empty seats.',
+      log: ['A new online room is ready.'],
+    };
+    state.roomId = roomId;
+    state.roomInviteId = null;
+    state.playerId = playerId;
+    state.roomHost = true;
+    state.roomStatus = 'Creating your room…';
+    state.onlinePeers = {};
+    state.notice = '';
+    await set(ref(realtimeDb, `rooms/${roomId}/game`), state.tycoon);
+    attachTycoonHostListeners(roomId);
+    state.roomStatus = 'Room ready — invite friends to join.';
+    render();
+  } catch (error) {
+    state.notice = `Could not create an online room: ${error.message}`;
+    state.tycoon = createTycoon();
+    state.roomId = null;
+    state.roomHost = false;
+    render();
+  }
 }
 
-function joinTycoonRoom(roomId, name) {
-  if (!supabase || !isSupabaseConfigured || !roomId) {
-    state.notice = 'Online rooms need a configured Supabase project.';
+async function ensureFirebaseUser() {
+  if (!firebaseAuth) throw new Error('Firebase is not configured.');
+  if (firebaseAuth.currentUser) return firebaseAuth.currentUser;
+  const credential = await signInAnonymously(firebaseAuth);
+  return credential.user;
+}
+
+async function joinTycoonRoom(roomId, name) {
+  if (!realtimeDb || !isFirebaseConfigured || !roomId) {
+    state.notice = 'Online rooms need a configured Firebase project.';
     render();
     return;
   }
@@ -601,14 +628,58 @@ function joinTycoonRoom(roomId, name) {
     render();
     return;
   }
-  const playerId = getRoomPlayerId(roomId);
-  state.playerId = playerId;
-  state.roomId = roomId;
-  state.roomHost = false;
-  state.roomStatus = 'Connecting to the room…';
-  state.notice = '';
-  connectTycoonChannel(roomId, playerId, name.slice(0, 20), false);
-  render();
+  try {
+    const user = await ensureFirebaseUser();
+    const playerId = getRoomPlayerId(roomId);
+    state.playerId = playerId;
+    state.roomId = roomId;
+    state.roomHost = false;
+    state.roomStatus = 'Waiting for the room host…';
+    state.notice = '';
+
+    const gameRef = ref(realtimeDb, `rooms/${roomId}/game`);
+    listenToTycoon(gameRef, (snapshot) => {
+      if (!snapshot.exists()) {
+        state.roomStatus = 'Room not found or the host has left.';
+        render();
+        return;
+      }
+      const game = snapshot.val();
+      const seatedPlayer = game.players?.find((player) => player.id === playerId || player.authUid === user.uid);
+      if (seatedPlayer) {
+        state.playerId = seatedPlayer.id;
+        state.tycoon = game;
+        state.roomInviteId = null;
+        state.roomStatus = game.ended ? 'The host has closed this room.' : '';
+      } else if (game.ended) {
+        state.roomStatus = 'The host has closed this room.';
+      }
+      render();
+    }, showTycoonDatabaseError);
+
+    const resultRef = ref(realtimeDb, `rooms/${roomId}/joinResults/${user.uid}`);
+    listenToTycoon(resultRef, (snapshot) => {
+      const result = snapshot.val();
+      if (result === 'full') {
+        state.roomStatus = 'Sorry, this room is full (maximum 4 players).';
+      } else if (result === 'accepted' && !state.tycoon) {
+        state.roomStatus = 'You’re in — loading the game…';
+      }
+      render();
+    }, showTycoonDatabaseError);
+
+    await set(ref(realtimeDb, `rooms/${roomId}/joinRequests/${user.uid}`), {
+      uid: user.uid,
+      playerId,
+      name: name.slice(0, 20),
+    });
+    render();
+  } catch (error) {
+    state.roomStatus = `Could not join this room: ${error.message}`;
+    state.notice = state.roomStatus;
+    disconnectTycoonChannel();
+    render();
+  }
 }
 
 function getRoomPlayerId(roomId) {
@@ -624,97 +695,47 @@ function getRoomPlayerId(roomId) {
   }
 }
 
-async function connectTycoonChannel(roomId, playerId, name, isHost) {
-  try {
-    const { data: { session }, error: sessionError } = await supabase.auth.getSession();
-    if (sessionError) throw sessionError;
-    if (!session) {
-      const { error } = await supabase.auth.signInAnonymously();
-      if (error) throw error;
+function attachTycoonHostListeners(roomId) {
+  const requestsRef = ref(realtimeDb, `rooms/${roomId}/joinRequests`);
+  listenToTycoon(requestsRef, (snapshot) => {
+    const request = snapshot.val();
+    if (request?.uid === snapshot.key) addTycoonGuest(request);
+  }, showTycoonDatabaseError, onChildAdded);
+
+  const actionsRef = ref(realtimeDb, `rooms/${roomId}/actions`);
+  listenToTycoon(actionsRef, (snapshot) => {
+    const action = snapshot.val();
+    if (action?.uid) {
+      if (action.action === 'leave') releaseTycoonSeat(action.playerId, action.uid);
+      else applyTycoonAction(action.playerId, action.action, action.uid);
     }
-  } catch (error) {
-    state.roomStatus = `Could not enable guest access: ${error.message}`;
-    state.notice = state.roomStatus;
-    render();
-    return;
-  }
-  if (tycoonChannel) supabase.removeChannel(tycoonChannel);
-  const channel = supabase.channel(`tycoon:${roomId}`, {
-    config: { private: true, broadcast: { self: false }, presence: { key: playerId } },
-  });
-  tycoonChannel = channel;
-  channel
-    .on('broadcast', { event: 'join' }, ({ payload }) => {
-      if (!state.roomHost || payload?.roomId !== state.roomId) return;
-      addTycoonGuest(payload);
-    })
-    .on('broadcast', { event: 'snapshot' }, ({ payload }) => {
-      if (payload?.roomId !== roomId || payload?.game?.hostId !== payload?.hostId) return;
-      if (state.roomHost && payload.hostId !== state.playerId) return;
-      if (!state.roomHost) {
-        state.tycoon = payload.game;
-        state.roomInviteId = null;
-        state.roomStatus = '';
-        state.roomHost = false;
-        render();
-      }
-    })
-    .on('broadcast', { event: 'action' }, ({ payload }) => {
-      if (!state.roomHost || payload?.roomId !== state.roomId) return;
-      applyTycoonAction(payload.playerId, payload.action);
-    })
-    .on('broadcast', { event: 'room-full' }, ({ payload }) => {
-      if (payload?.playerId !== state.playerId) return;
-      state.roomStatus = 'Sorry, this room is full (maximum 4 players).';
-      render();
-    })
-    .on('presence', { event: 'sync' }, () => {
-      state.onlinePeers = channel.presenceState();
-      render();
-    })
-    .subscribe(async (status) => {
-      if (status === 'SUBSCRIBED') {
-        state.roomStatus = isHost ? 'Room ready — invite friends to join.' : 'Waiting for the room host…';
-        try {
-          await channel.track({ playerId, name });
-          if (isHost) publishTycoonSnapshot();
-          else await sendRoomMessage('join', { roomId, playerId, name });
-        } catch (error) {
-          state.roomStatus = `Could not join this room: ${error.message}`;
-          state.notice = state.roomStatus;
-        }
-        render();
-        if (!isHost) {
-          window.setTimeout(() => {
-            if (!state.tycoon && state.roomId === roomId) {
-              state.roomStatus = 'No host response yet. Make sure the room creator is still connected.';
-              render();
-            }
-          }, 6000);
-        }
-      } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
-        state.roomStatus = 'Could not connect to this room. Check your Supabase Realtime setup.';
-        state.notice = state.roomStatus;
-        render();
-      }
-    });
+    remove(snapshot.ref).catch(showTycoonDatabaseError);
+  }, showTycoonDatabaseError, onChildAdded);
 }
 
-function addTycoonGuest(payload) {
+function listenToTycoon(databaseRef, callback, onError, subscribe = onValue) {
+  const unsubscribe = subscribe(databaseRef, callback, onError);
+  tycoonUnsubscribers.push(unsubscribe);
+}
+
+function addTycoonGuest(request) {
   const game = state.tycoon;
-  const guestName = typeof payload?.name === 'string' ? payload.name.trim().slice(0, 20) : '';
-  if (typeof payload?.playerId !== 'string' || !guestName) return;
-  if (!game || game.players.some((player) => player.id === payload.playerId)) {
-    if (game) publishTycoonSnapshot();
+  const guestName = typeof request.name === 'string' ? request.name.trim().slice(0, 20) : '';
+  if (typeof request.playerId !== 'string' || typeof request.uid !== 'string' || !guestName) return;
+  const existingPlayer = game?.players.find((player) => player.authUid === request.uid || player.id === request.playerId);
+  if (existingPlayer) {
+    set(ref(realtimeDb, `rooms/${state.roomId}/joinResults/${request.uid}`), 'accepted')
+      .catch(showTycoonDatabaseError);
     return;
   }
-  const botIndex = game.players.findIndex((player) => player.kind === 'bot');
-  if (botIndex < 0) {
-    sendRoomMessage('room-full', { playerId: payload.playerId });
+  const botIndex = game?.players.findIndex((player) => player.kind === 'bot') ?? -1;
+  if (!game || botIndex < 0) {
+    set(ref(realtimeDb, `rooms/${state.roomId}/joinResults/${request.uid}`), 'full')
+      .catch(showTycoonDatabaseError);
     return;
   }
   const bot = game.players[botIndex];
-  const guest = { ...bot, id: payload.playerId, name: guestName, kind: 'human' };
+  const guest = { ...bot, id: request.playerId, authUid: request.uid, name: guestName, kind: 'human' };
   game.players[botIndex] = guest;
   Object.keys(game.owned).forEach((space) => {
     if (game.owned[space] === bot.id) game.owned[space] = guest.id;
@@ -722,31 +743,54 @@ function addTycoonGuest(payload) {
   game.log.push(`${guest.name} joined the game.`);
   game.message = `${guest.name} joined the room.`;
   publishTycoonSnapshot();
+  set(ref(realtimeDb, `rooms/${state.roomId}/joinResults/${request.uid}`), 'accepted')
+    .catch(showTycoonDatabaseError);
   render();
 }
 
-function publishTycoonSnapshot() {
-  if (!state.roomHost || !state.tycoon || !state.roomId) return;
-  sendRoomMessage('snapshot', {
-    roomId: state.roomId,
-    hostId: state.playerId,
-    game: state.tycoon,
-  });
+function releaseTycoonSeat(playerId, authUid) {
+  const player = state.tycoon?.players.find((candidate) => candidate.id === playerId);
+  if (!player || player.kind !== 'human' || player.authUid !== authUid) return;
+  player.kind = 'bot';
+  player.name = `Neighbor ${state.tycoon.players.indexOf(player)}`;
+  delete player.authUid;
+  state.tycoon.log.push(`${player.name} is taking over an open seat.`);
+  state.tycoon.message = `${player.name} is back in the game.`;
+  syncTycoonGame();
 }
 
-async function sendRoomMessage(event, payload) {
-  if (!tycoonChannel) {
-    state.notice = 'Not connected to the room. Reconnect before making a move.';
+function publishTycoonSnapshot() {
+  if (!state.roomHost || !state.tycoon || !state.roomId) return Promise.resolve();
+  const roomId = state.roomId;
+  const snapshot = structuredClone(state.tycoon);
+  tycoonWriteQueue = tycoonWriteQueue
+    .then(() => set(ref(realtimeDb, `rooms/${roomId}/game`), snapshot))
+    .catch(showTycoonDatabaseError);
+  return tycoonWriteQueue;
+}
+
+async function sendTycoonAction(action) {
+  if (!realtimeDb || !firebaseAuth?.currentUser || !state.roomId) {
+    state.notice = 'Not connected to the room. Rejoin before making a move.';
     render();
     return;
   }
   try {
-    const status = await tycoonChannel.send({ type: 'broadcast', event, payload });
-    if (status !== 'ok') throw new Error(status);
+    await push(ref(realtimeDb, `rooms/${state.roomId}/actions`), {
+      uid: firebaseAuth.currentUser.uid,
+      playerId: state.playerId,
+      action,
+    });
   } catch (error) {
-    state.notice = `Could not send game update: ${error.message}`;
+    state.notice = `Could not send your move: ${error.message}`;
     render();
   }
+}
+
+function showTycoonDatabaseError(error) {
+  state.roomStatus = `Firebase room error: ${error.message}`;
+  state.notice = state.roomStatus;
+  render();
 }
 
 function roomInviteUrl(roomId) {
@@ -769,6 +813,13 @@ async function copyRoomInvite() {
 
 async function leaveTycoonRoom() {
   window.clearTimeout(tycoonBotTimer);
+  if (state.roomHost && state.tycoon) {
+    state.tycoon.ended = true;
+    state.tycoon.message = 'The host closed this room.';
+    await publishTycoonSnapshot();
+  } else if (state.tycoon?.mode === 'online' && firebaseAuth?.currentUser) {
+    await sendTycoonAction('leave');
+  }
   disconnectTycoonChannel();
   state.tycoon = createTycoon();
   state.roomId = null;
@@ -783,8 +834,8 @@ async function leaveTycoonRoom() {
 
 function disconnectTycoonChannel() {
   window.clearTimeout(tycoonBotTimer);
-  if (tycoonChannel && supabase) supabase.removeChannel(tycoonChannel);
-  tycoonChannel = null;
+  tycoonUnsubscribers.forEach((unsubscribe) => unsubscribe());
+  tycoonUnsubscribers = [];
 }
 
 function yahtzeeRoll() {
@@ -807,13 +858,9 @@ function scoreCategory(category) {
   game.message = game.finished ? 'All done — what a game!' : 'Category scored. Roll for your next turn!';
 }
 
-if (supabase) {
-  supabase.auth.getSession().then(({ data }) => {
-    if (data.session?.user) state.user = data.session.user;
-    render();
-  });
-  supabase.auth.onAuthStateChange((_event, session) => {
-    state.user = session?.user ?? null;
+if (firebaseAuth) {
+  onAuthStateChanged(firebaseAuth, (user) => {
+    state.user = user;
     render();
   });
 }
