@@ -7,6 +7,7 @@ import {
   signOut as firebaseSignOut,
 } from '@firebase/auth';
 import { onChildAdded, onValue, push, ref, remove, set } from '@firebase/database';
+import { Chess } from 'chess.js';
 import { firebaseAuth, isFirebaseConfigured, realtimeDb } from './lib/firebase.js';
 
 const icon = (name, size = 20) => {
@@ -32,8 +33,9 @@ const icon = (name, size = 20) => {
 const games = [
   { id: 'tycoon', title: 'Property Tycoon', category: 'Board game', players: '1–4 players', time: '20 min', icon: '🏡', color: 'peach', description: 'Roll the dice, buy up the neighborhood, and make every turn count.', status: 'Play now' },
   { id: 'yahtzee', title: 'Yahtzee', category: 'Dice game', players: '1–6 players', time: '15 min', icon: '🎲', color: 'blue', description: 'Pick your dice, chase the perfect roll, and fill out your scorecard.', status: 'Play now' },
-  { id: 'checkers', title: 'Checkers', category: 'Strategy', players: '2 players', time: '15 min', icon: '🔴', color: 'lavender', description: 'A friendly classic of clever moves and king-making.', status: 'Coming soon' },
-  { id: 'chess', title: 'Chess', category: 'Strategy', players: '2 players', time: '30 min', icon: '♟️', color: 'mint', description: 'Bring your best opening and see where the board takes you.', status: 'Coming soon' },
+  { id: 'checkers', title: 'Checkers', category: 'Strategy', players: '2 players', time: '15 min', icon: '🔴', color: 'lavender', description: 'Jump pieces, crown kings, and outplay a friend at the board.', status: 'Play now' },
+  { id: 'chess', title: 'Chess', category: 'Strategy', players: '2 players', time: '30 min', icon: '♟️', color: 'mint', description: 'Classic chess with legal moves, check, and checkmate.', status: 'Play now' },
+  { id: 'pool', title: 'Pool', category: 'Table game', players: '2 players', time: '10 min', icon: '🎱', color: 'blue', description: 'Line up your shot and sink the stripes, solids, and eight ball.', status: 'Play now' },
   { id: 'blackjack', title: 'Blackjack', category: 'Casino', players: '1 player', time: '5 min', icon: '🂡', color: 'green', description: 'Beat the dealer in a just-for-fun game with virtual chips.', status: 'Sign in to play', gated: true },
   { id: 'poker', title: 'Poker Night', category: 'Casino', players: '2–8 players', time: '20 min', icon: '🃏', color: 'purple', description: 'Read the table, build a hand, and enjoy a friendly round.', status: 'Coming soon', gated: true },
   { id: 'roulette', title: 'Roulette', category: 'Casino', players: '1 player', time: '5 min', icon: '🎡', color: 'rose', description: 'Pick a number and watch the wheel spin. Virtual chips only.', status: 'Coming soon', gated: true },
@@ -48,6 +50,9 @@ const state = {
   filter: 'All games',
   game: null,
   tycoon: null,
+  chess: null,
+  checkers: null,
+  pool: null,
   roomInviteId: null,
   roomId: null,
   playerId: null,
@@ -121,7 +126,7 @@ function renderHome() {
 
 function renderBoards() {
   return `<section class="page-intro"><div class="eyebrow">THE BOARD GAME SHELF</div><h1>Let’s play <span>together.</span></h1><p>Pick a favorite, try something new, and make yourself at home.</p></section>
-    ${state.game ? renderGame() : `<div class="section-heading library-heading"><div><div class="eyebrow">READY WHEN YOU ARE</div><h2>Board games & more</h2></div><span class="game-count">5 games to explore</span></div><div class="filter-row">${['All games', 'Board game', 'Dice game', 'Strategy', 'Card game'].map((filter) => `<button class="filter-chip ${state.filter === filter ? 'selected' : ''}" data-filter="${filter}">${filter}</button>`).join('')}</div><div class="game-grid library-grid">${games.filter((game) => !game.gated && (state.filter === 'All games' || game.category === state.filter)).map((game) => gameCard(game)).join('')}</div>`}`;
+    ${state.game ? renderGame() : `<div class="section-heading library-heading"><div><div class="eyebrow">READY WHEN YOU ARE</div><h2>Board games & more</h2></div><span class="game-count">6 games to explore</span></div><div class="filter-row">${['All games', 'Board game', 'Dice game', 'Strategy', 'Table game', 'Card game'].map((filter) => `<button class="filter-chip ${state.filter === filter ? 'selected' : ''}" data-filter="${filter}">${filter}</button>`).join('')}</div><div class="game-grid library-grid">${games.filter((game) => !game.gated && (state.filter === 'All games' || game.category === state.filter)).map((game) => gameCard(game)).join('')}</div>`}`;
 }
 
 function renderAuthGate() {
@@ -157,8 +162,417 @@ function renderCasino() {
 function renderGame() {
   if (state.game === 'tycoon') return renderTycoon();
   if (state.game === 'yahtzee') return renderYahtzee();
+  if (state.game === 'chess') return renderChess();
+  if (state.game === 'checkers') return renderCheckers();
+  if (state.game === 'pool') return renderPool();
   const game = games.find((item) => item.id === state.game);
   return `<section class="coming-soon"><button class="back-link" data-page="boards">← Back to games</button><div class="game-emoji lavender">${game?.icon ?? '🎲'}</div><h1>${game?.title ?? 'Game'}</h1><p>This game is on its way. In the meantime, try Property Tycoon or Yahtzee.</p><button class="button button-primary" data-action="start-game" data-game="tycoon">Play Property Tycoon</button></section>`;
+}
+
+function renderChess() {
+  const game = state.chess ?? new Chess();
+  const board = game.board();
+  const legalMoves = state.chessSelected
+    ? game.moves({ square: state.chessSelected, verbose: true })
+    : [];
+  let status = state.chessMessage || `${game.turn() === 'w' ? 'White' : 'Black'} to move.`;
+  if (game.isCheckmate()) status = `Checkmate — ${game.turn() === 'w' ? 'Black' : 'White'} wins!`;
+  else if (game.isStalemate()) status = 'Stalemate — the game is a draw.';
+  else if (game.isDraw()) status = 'Draw.';
+  else if (game.isCheck()) status = `${game.turn() === 'w' ? 'White' : 'Black'} is in check.`;
+  const pieceGlyphs = { wk: '♔', wq: '♕', wr: '♖', wb: '♗', wn: '♘', wp: '♙', bk: '♚', bq: '♛', br: '♜', bb: '♝', bn: '♞', bp: '♟' };
+  const squares = board.flatMap((rank, row) => rank.map((piece, col) => {
+    const square = `${'abcdefgh'[col]}${8 - row}`;
+    const destination = legalMoves.some((move) => move.to === square);
+    const isSelected = state.chessSelected === square;
+    const checkedKing = piece?.type === 'k' && piece.color === game.turn() && game.isCheck();
+    return `<button class="chess-square ${(row + col) % 2 ? 'dark' : 'light'} ${isSelected ? 'selected' : ''} ${destination ? 'legal-move' : ''} ${checkedKing ? 'checked-king' : ''}" data-action="chess-square" data-square="${square}" aria-label="${square}${piece ? ` ${piece.color === 'w' ? 'white' : 'black'} ${piece.type}` : ''}">${piece ? `<span class="chess-piece ${piece.color === 'w' ? 'white-piece' : 'black-piece'}">${pieceGlyphs[piece.color + piece.type]}</span>` : ''}${destination && !piece ? '<span class="move-dot"></span>' : ''}${row === 7 ? `<span class="file-label">${'abcdefgh'[col]}</span>` : ''}${col === 0 ? `<span class="rank-label">${8 - row}</span>` : ''}</button>`;
+  })).join('');
+  return `<section class="game-page"><div class="game-page-head"><div><button class="back-link" data-page="boards">← Back to games</button><div class="eyebrow">CLASSIC STRATEGY</div><h1>Chess</h1><p>Two players, one board. Select a piece, then a highlighted square.</p></div><div class="game-stats"><span>TO MOVE</span><b>${game.turn() === 'w' ? '♙ White' : '♟ Black'}</b><small>${game.history().length} half-moves played</small></div></div><div class="chess-layout"><div class="chess-board" role="grid" aria-label="Chess board">${squares}</div><aside class="chess-side"><div class="turn-card"><div class="eyebrow">GAME STATUS</div><h2>${game.isGameOver() ? 'Game over.' : 'Your move.'}</h2><p>${escapeHtml(status)}</p><button class="button button-primary full-button" data-action="new-chess">New game</button><div class="turn-note">Local two-player chess. Pawns reaching the last rank promote to a queen.</div></div></aside></div></section>`;
+}
+
+function moveChessSquare(square) {
+  const game = state.chess;
+  if (!game || game.isGameOver()) return;
+  if (state.chessSelected) {
+    const legalMove = game.moves({ square: state.chessSelected, verbose: true }).find((move) => move.to === square);
+    if (legalMove) {
+      try {
+        game.move({ from: state.chessSelected, to: square, promotion: 'q' });
+        state.chessMessage = game.isCheckmate() ? 'Checkmate!' : game.isCheck() ? 'Check!' : '';
+      } catch {
+        state.chessMessage = 'That move is not legal.';
+      }
+      state.chessSelected = null;
+      return;
+    }
+  }
+  const piece = game.get(square);
+  state.chessSelected = piece?.color === game.turn() ? square : null;
+  state.chessMessage = '';
+}
+
+function createCheckers() {
+  const board = Array.from({ length: 8 }, () => Array(8).fill(null));
+  for (let row = 0; row < 3; row += 1) {
+    for (let col = 0; col < 8; col += 1) {
+      if ((row + col) % 2 === 1) board[row][col] = 'b';
+    }
+  }
+  for (let row = 5; row < 8; row += 1) {
+    for (let col = 0; col < 8; col += 1) {
+      if ((row + col) % 2 === 1) board[row][col] = 'r';
+    }
+  }
+  return { board, turn: 'r', selected: null, mustContinue: false, finished: false, message: 'Red moves first. Jump opponents to capture them.' };
+}
+
+function checkersMoves(game, row, col, capturesOnly = false) {
+  const piece = game.board[row][col];
+  if (!piece) return [];
+  const king = piece === piece.toUpperCase();
+  const directions = king ? [-1, 1] : [piece.toLowerCase() === 'r' ? -1 : 1];
+  const moves = [];
+  for (const dr of directions) {
+    for (const dc of [-1, 1]) {
+      const nextRow = row + dr;
+      const nextCol = col + dc;
+      if (!capturesOnly && game.board[nextRow]?.[nextCol] === null) {
+        moves.push({ row: nextRow, col: nextCol, capture: null });
+      }
+      const jumpRow = row + dr * 2;
+      const jumpCol = col + dc * 2;
+      const jumpedPiece = game.board[nextRow]?.[nextCol];
+      if (
+        jumpedPiece &&
+        jumpedPiece.toLowerCase() !== piece.toLowerCase() &&
+        game.board[jumpRow]?.[jumpCol] === null
+      ) {
+        moves.push({ row: jumpRow, col: jumpCol, capture: { row: nextRow, col: nextCol } });
+      }
+    }
+  }
+  return moves;
+}
+
+function allCheckersMoves(game, player = game.turn) {
+  const pieces = [];
+  for (let row = 0; row < 8; row += 1) {
+    for (let col = 0; col < 8; col += 1) {
+      const piece = game.board[row][col];
+      if (piece?.toLowerCase() === player) pieces.push({ row, col, moves: checkersMoves(game, row, col) });
+    }
+  }
+  const captures = pieces.flatMap((piece) => piece.moves.filter((move) => move.capture));
+  return captures.length ? pieces.map((piece) => ({ ...piece, moves: piece.moves.filter((move) => move.capture) })).filter((piece) => piece.moves.length) : pieces.filter((piece) => piece.moves.length);
+}
+
+function renderCheckers() {
+  const game = state.checkers ?? createCheckers();
+  const available = game.mustContinue
+    ? [{ row: game.selected.row, col: game.selected.col, moves: checkersMoves(game, game.selected.row, game.selected.col, true) }]
+    : allCheckersMoves(game);
+  const validTargets = available.find((piece) => piece.row === game.selected?.row && piece.col === game.selected?.col)?.moves ?? [];
+  const legalRows = available.map((piece) => `${piece.row},${piece.col}`);
+  const glyph = { r: '●', R: '♔', b: '●', B: '♔' };
+  const cells = game.board.flatMap((rank, row) => rank.map((piece, col) => {
+    const selected = game.selected?.row === row && game.selected?.col === col;
+    const target = validTargets.some((move) => move.row === row && move.col === col);
+    const canSelect = legalRows.includes(`${row},${col}`);
+    return `<button class="checkers-square ${(row + col) % 2 ? 'checkers-dark' : 'checkers-light'} ${selected ? 'selected' : ''} ${target ? 'legal-move' : ''}" data-action="checkers-square" data-row="${row}" data-col="${col}" aria-label="Row ${8 - row}, column ${col + 1}">${piece ? `<span class="checker-piece ${piece.toLowerCase() === 'r' ? 'red-checker' : 'black-checker'} ${piece === piece.toUpperCase() ? 'king' : ''}">${glyph[piece]}</span>` : ''}${target && !piece ? '<span class="move-dot"></span>' : ''}${canSelect && !game.finished && !piece ? '<span class="select-hint"></span>' : ''}</button>`;
+  })).join('');
+  const turnName = game.turn === 'r' ? 'Red' : 'Black';
+  return `<section class="game-page"><div class="game-page-head"><div><button class="back-link" data-page="boards">← Back to games</button><div class="eyebrow">CLASSIC STRATEGY</div><h1>Checkers</h1><p>Move diagonally, jump to capture, and crown kings at the far edge.</p></div><div class="game-stats"><span>TO MOVE</span><b>${game.turn === 'r' ? '🔴 Red' : '⚫ Black'}</b><small>Local two-player game</small></div></div><div class="chess-layout"><div class="checkers-board" role="grid" aria-label="Checkers board">${cells}</div><aside class="chess-side"><div class="turn-card"><div class="eyebrow">GAME STATUS</div><h2>${game.finished ? 'Game over.' : `${turnName} to move.`}</h2><p>${escapeHtml(game.message)}</p><button class="button button-primary full-button" data-action="new-checkers">New game</button><div class="turn-note">Captures are mandatory. Chain jumps continue with the same piece. Crowned kings move both ways.</div></div></aside></div></section>`;
+}
+
+function moveCheckersSquare(row, col) {
+  const game = state.checkers;
+  if (!game || game.finished) return;
+  if (game.selected) {
+    const possible = checkersMoves(game, game.selected.row, game.selected.col, game.mustContinue);
+    const move = possible.find((candidate) => candidate.row === row && candidate.col === col);
+    if (move) {
+      const piece = game.board[game.selected.row][game.selected.col];
+      game.board[row][col] = piece;
+      game.board[game.selected.row][game.selected.col] = null;
+      if (move.capture) game.board[move.capture.row][move.capture.col] = null;
+      if ((piece === 'r' && row === 0) || (piece === 'b' && row === 7)) game.board[row][col] = piece.toUpperCase();
+      const followup = move.capture ? checkersMoves(game, row, col, true) : [];
+      if (followup.length) {
+        game.selected = { row, col };
+        game.mustContinue = true;
+        game.message = 'Jump again with the same piece.';
+        return;
+      }
+      game.turn = game.turn === 'r' ? 'b' : 'r';
+      game.selected = null;
+      game.mustContinue = false;
+      const remaining = game.board.flat().filter((candidate) => candidate?.toLowerCase() === game.turn);
+      if (!remaining.length || !allCheckersMoves(game).length) {
+        game.finished = true;
+        game.message = `${game.turn === 'r' ? 'Black' : 'Red'} wins!`;
+      } else {
+        game.message = `${game.turn === 'r' ? 'Red' : 'Black'} to move.`;
+      }
+      return;
+    }
+  }
+  if (!game.mustContinue) {
+    const allowed = allCheckersMoves(game);
+    const piece = game.board[row][col];
+    game.selected = piece?.toLowerCase() === game.turn && allowed.some((candidate) => candidate.row === row && candidate.col === col)
+      ? { row, col }
+      : null;
+    game.message = game.selected ? `${game.turn === 'r' ? 'Red' : 'Black'}: choose a highlighted square.` : `${game.turn === 'r' ? 'Red' : 'Black'} to move.`;
+  }
+}
+
+function createPool() {
+  const balls = [{ number: 0, x: 190, y: 200, vx: 0, vy: 0, color: '#fff' }];
+  const colors = ['#e9c547', '#3778bb', '#c84336', '#744d96', '#ed7e29', '#3e8b57', '#8d3549', '#242424', '#ead6a4', '#e9c547', '#3778bb', '#c84336', '#744d96', '#ed7e29', '#3e8b57', '#8d3549'];
+  const rackNumbers = [1, 9, 2, 10, 8, 3, 11, 4, 12, 5, 13, 6, 14, 7, 15];
+  let index = 0;
+  for (let row = 0; row < 5; row += 1) {
+    for (let col = 0; col <= row; col += 1) {
+      const number = rackNumbers[index];
+      balls.push({ number, x: 515 + row * 18, y: 200 + (col - row / 2) * 21, vx: 0, vy: 0, color: colors[number - 1] });
+      index += 1;
+    }
+  }
+  return { balls, turn: 0, groups: [null, null], aiming: false, aimPoint: null, moving: false, message: 'Player 1 breaks. Drag back from the cue ball to aim and shoot.', winner: null };
+}
+
+function renderPool() {
+  const game = state.pool ?? createPool();
+  const playerName = game.winner ? `Player ${game.winner + 1} wins!` : `Player ${game.turn + 1}’s turn`;
+  const groups = game.groups.map((group) => group === 'solids' ? 'Solids' : group === 'stripes' ? 'Stripes' : '—');
+  return `<section class="game-page"><div class="game-page-head"><div><button class="back-link" data-page="boards">← Back to games</button><div class="eyebrow">AIM, SHOOT, AND SINK</div><h1>Pool</h1><p>Two-player 8-ball. Pull back from the cue ball and release to shoot.</p></div><div class="game-stats"><span>AT THE TABLE</span><b>${escapeHtml(playerName)}</b><small>P1 ${groups[0]} · P2 ${groups[1]}</small></div></div><div class="pool-layout"><div class="pool-table-wrap"><canvas id="pool-canvas" class="pool-canvas" width="760" height="400" aria-label="Pool table; drag from the cue ball to aim and shoot"></canvas></div><aside class="chess-side"><div class="turn-card"><div class="eyebrow">8-BALL</div><h2>${escapeHtml(playerName)}</h2><p>${escapeHtml(game.message)}</p><button class="button button-primary full-button" data-action="new-pool">New game</button><div class="turn-note">Pocket a solid or stripe to claim that group. Clear yours, then sink the 8 ball to win. Scratching the cue ball hands over the turn.</div></div></aside></div><p class="pool-hint">On mobile, drag from the cue ball to set your aim and power.</p></section>`;
+}
+
+function bindPoolCanvas() {
+  if (state.game !== 'pool') return;
+  const canvas = app.querySelector('#pool-canvas');
+  const game = state.pool;
+  if (!canvas || !game) return;
+  const pointFromEvent = (event) => {
+    const bounds = canvas.getBoundingClientRect();
+    return { x: (event.clientX - bounds.left) * canvas.width / bounds.width, y: (event.clientY - bounds.top) * canvas.height / bounds.height };
+  };
+  canvas.addEventListener('pointerdown', (event) => {
+    if (game.moving || game.winner !== null) return;
+    game.aiming = true;
+    game.aimPoint = pointFromEvent(event);
+    canvas.setPointerCapture(event.pointerId);
+    drawPoolTable(canvas, game);
+  });
+  canvas.addEventListener('pointermove', (event) => {
+    if (!game.aiming) return;
+    game.aimPoint = pointFromEvent(event);
+    drawPoolTable(canvas, game);
+  });
+  canvas.addEventListener('pointerup', (event) => {
+    if (!game.aiming) return;
+    game.aiming = false;
+    const point = pointFromEvent(event);
+    shootPool(game, point, canvas);
+  });
+  canvas.addEventListener('pointercancel', () => {
+    game.aiming = false;
+    game.aimPoint = null;
+    drawPoolTable(canvas, game);
+  });
+  drawPoolTable(canvas, game);
+}
+
+function drawPoolTable(canvas, game) {
+  const context = canvas.getContext('2d');
+  if (!context) return;
+  const width = canvas.width;
+  const height = canvas.height;
+  context.clearRect(0, 0, width, height);
+  context.fillStyle = '#73523a';
+  roundRect(context, 0, 0, width, height, 23);
+  context.fill();
+  context.fillStyle = '#236549';
+  roundRect(context, 23, 23, width - 46, height - 46, 18);
+  context.fill();
+  context.strokeStyle = '#7eb08e';
+  context.lineWidth = 2;
+  context.strokeRect(39, 39, width - 78, height - 78);
+  const pockets = [[34, 34], [width - 34, 34], [34, height - 34], [width - 34, height - 34], [29, height / 2], [width - 29, height / 2]];
+  pockets.forEach(([x, y]) => {
+    context.beginPath();
+    context.arc(x, y, 16, 0, Math.PI * 2);
+    context.fillStyle = '#161a18';
+    context.fill();
+  });
+  if (game.aiming && game.aimPoint && !game.moving) {
+    const cue = game.balls.find((ball) => ball.number === 0);
+    if (cue) {
+      const dx = cue.x - game.aimPoint.x;
+      const dy = cue.y - game.aimPoint.y;
+      const length = Math.hypot(dx, dy) || 1;
+      const scale = Math.min(1, 180 / length);
+      context.beginPath();
+      context.moveTo(cue.x, cue.y);
+      context.lineTo(cue.x + dx / length * 155 * scale, cue.y + dy / length * 155 * scale);
+      context.setLineDash([6, 6]);
+      context.strokeStyle = '#fff8';
+      context.lineWidth = 2;
+      context.stroke();
+      context.setLineDash([]);
+    }
+  }
+  game.balls.forEach((ball) => drawPoolBall(context, ball));
+}
+
+function drawPoolBall(context, ball) {
+  context.beginPath();
+  context.arc(ball.x, ball.y, 9, 0, Math.PI * 2);
+  context.fillStyle = ball.number >= 9 ? '#f5f0e2' : ball.color;
+  context.fill();
+  if (ball.number >= 9) {
+    context.save();
+    context.beginPath();
+    context.rect(ball.x - 9, ball.y - 4, 18, 8);
+    context.clip();
+    context.beginPath();
+    context.arc(ball.x, ball.y, 9, 0, Math.PI * 2);
+    context.fillStyle = ball.color;
+    context.fill();
+    context.restore();
+  }
+  context.strokeStyle = '#ffffff88';
+  context.lineWidth = 1;
+  context.stroke();
+  if (ball.number > 0) {
+    context.beginPath();
+    context.arc(ball.x, ball.y, 4, 0, Math.PI * 2);
+    context.fillStyle = '#fff';
+    context.fill();
+    context.fillStyle = '#242a28';
+    context.font = '6px sans-serif';
+    context.textAlign = 'center';
+    context.textBaseline = 'middle';
+    context.fillText(String(ball.number), ball.x, ball.y);
+  }
+}
+
+function roundRect(context, x, y, width, height, radius) {
+  context.beginPath();
+  context.roundRect(x, y, width, height, radius);
+}
+
+function shootPool(game, aimPoint, canvas) {
+  const cue = game.balls.find((ball) => ball.number === 0);
+  if (!cue) return;
+  const dx = cue.x - aimPoint.x;
+  const dy = cue.y - aimPoint.y;
+  const length = Math.hypot(dx, dy);
+  if (length < 8) {
+    drawPoolTable(canvas, game);
+    return;
+  }
+  const power = Math.min(13, length * 0.075);
+  cue.vx = dx / length * power;
+  cue.vy = dy / length * power;
+  game.moving = true;
+  game.message = `Player ${game.turn + 1} takes a shot.`;
+  const potted = [];
+  let scratched = false;
+  const pockets = [[34, 34], [726, 34], [34, 366], [726, 366], [29, 200], [731, 200]];
+  const animate = () => {
+    if (!game.moving || state.pool !== game || state.game !== 'pool') return;
+    const bounds = { minX: 48, maxX: 712, minY: 48, maxY: 352 };
+    for (const ball of game.balls) {
+      ball.x += ball.vx;
+      ball.y += ball.vy;
+      ball.vx *= 0.986;
+      ball.vy *= 0.986;
+      if (Math.abs(ball.vx) < 0.035) ball.vx = 0;
+      if (Math.abs(ball.vy) < 0.035) ball.vy = 0;
+      const nearPocket = pockets.some(([x, y]) => Math.hypot(ball.x - x, ball.y - y) < 30);
+      if (!nearPocket) {
+        if (ball.x < bounds.minX + 9) { ball.x = bounds.minX + 9; ball.vx = Math.abs(ball.vx) * 0.82; }
+        if (ball.x > bounds.maxX - 9) { ball.x = bounds.maxX - 9; ball.vx = -Math.abs(ball.vx) * 0.82; }
+        if (ball.y < bounds.minY + 9) { ball.y = bounds.minY + 9; ball.vy = Math.abs(ball.vy) * 0.82; }
+        if (ball.y > bounds.maxY - 9) { ball.y = bounds.maxY - 9; ball.vy = -Math.abs(ball.vy) * 0.82; }
+      }
+    }
+    for (let i = 0; i < game.balls.length; i += 1) {
+      for (let j = i + 1; j < game.balls.length; j += 1) {
+        collidePoolBalls(game.balls[i], game.balls[j]);
+      }
+    }
+    for (let index = game.balls.length - 1; index >= 0; index -= 1) {
+      const ball = game.balls[index];
+      if (pockets.some(([x, y]) => Math.hypot(ball.x - x, ball.y - y) < 25)) {
+        if (ball.number === 0) scratched = true;
+        else potted.push(ball.number);
+        game.balls.splice(index, 1);
+      }
+    }
+    drawPoolTable(canvas, game);
+    if (game.balls.some((ball) => Math.abs(ball.vx) > 0 || Math.abs(ball.vy) > 0)) {
+      window.requestAnimationFrame(animate);
+    } else {
+      finishPoolShot(game, potted, scratched);
+    }
+  };
+  window.requestAnimationFrame(animate);
+}
+
+function collidePoolBalls(first, second) {
+  const dx = second.x - first.x;
+  const dy = second.y - first.y;
+  const distance = Math.hypot(dx, dy);
+  const minimum = 18;
+  if (!distance || distance >= minimum) return;
+  const nx = dx / distance;
+  const ny = dy / distance;
+  const overlap = (minimum - distance) / 2;
+  first.x -= nx * overlap;
+  first.y -= ny * overlap;
+  second.x += nx * overlap;
+  second.y += ny * overlap;
+  const relative = (first.vx - second.vx) * nx + (first.vy - second.vy) * ny;
+  if (relative > 0) {
+    first.vx -= relative * nx;
+    first.vy -= relative * ny;
+    second.vx += relative * nx;
+    second.vy += relative * ny;
+  }
+}
+
+function finishPoolShot(game, potted, scratched) {
+  game.moving = false;
+  const groupOf = (number) => number >= 1 && number <= 7 ? 'solids' : number >= 9 ? 'stripes' : null;
+  const eightSunk = potted.includes(8);
+  const objectBalls = potted.filter((number) => number !== 8);
+  if (game.groups[game.turn] === null && objectBalls.length) {
+    game.groups[game.turn] = groupOf(objectBalls[0]);
+    game.groups[1 - game.turn] = game.groups[game.turn] === 'solids' ? 'stripes' : 'solids';
+  }
+  if (eightSunk) {
+    const ownGroup = game.groups[game.turn];
+    const remaining = ownGroup ? game.balls.some((ball) => groupOf(ball.number) === ownGroup) : true;
+    game.winner = scratched || remaining ? 1 - game.turn : game.turn;
+    game.message = scratched ? 'Cue ball scratched on the 8 — game over.' : remaining ? 'The 8 ball went down too early — game over.' : `Player ${game.winner + 1} sank the 8 ball and wins!`;
+  } else {
+    const ownGroup = game.groups[game.turn];
+    const pottedOwn = ownGroup ? objectBalls.some((number) => groupOf(number) === ownGroup) : objectBalls.length > 0;
+    if (scratched) {
+      game.balls.push({ number: 0, x: 190, y: 200, vx: 0, vy: 0, color: '#fff' });
+      game.turn = 1 - game.turn;
+      game.message = `Cue ball scratched. Player ${game.turn + 1} shoots.`;
+    } else if (pottedOwn) {
+      game.message = `Nice shot! Player ${game.turn + 1} stays at the table.`;
+    } else {
+      game.turn = 1 - game.turn;
+      game.message = `Player ${game.turn + 1} is up.`;
+    }
+  }
+  render();
 }
 
 function renderTycoon() {
@@ -353,6 +767,7 @@ function bindEvents() {
     const formData = new FormData(event.currentTarget);
     joinTycoonRoom(state.roomInviteId, String(formData.get('name') ?? '').trim());
   });
+  bindPoolCanvas();
 }
 
 async function signIn(email, password) {
@@ -432,6 +847,13 @@ function onAction(button) {
       state.tycoon = createTycoon();
     }
     if (game === 'yahtzee') state.yahtzee = createYahtzee();
+    if (game === 'chess') {
+      state.chess = new Chess();
+      state.chessSelected = null;
+      state.chessMessage = '';
+    }
+    if (game === 'checkers') state.checkers = createCheckers();
+    if (game === 'pool') state.pool = createPool();
     state.page = 'game';
     render();
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -457,6 +879,15 @@ function onAction(button) {
   }
   if (action === 'score-category') scoreCategory(button.dataset.category);
   if (action === 'new-yahtzee') state.yahtzee = createYahtzee();
+  if (action === 'chess-square') moveChessSquare(button.dataset.square);
+  if (action === 'new-chess') {
+    state.chess = new Chess();
+    state.chessSelected = null;
+    state.chessMessage = '';
+  }
+  if (action === 'checkers-square') moveCheckersSquare(Number(button.dataset.row), Number(button.dataset.col));
+  if (action === 'new-checkers') state.checkers = createCheckers();
+  if (action === 'new-pool') state.pool = createPool();
   render();
 }
 
