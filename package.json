@@ -8,10 +8,10 @@
     "build": "vite build",
     "preview": "vite preview"
   },
-  "dependencies": {
-    "@supabase/supabase-js": "^2.57.0"
-  },
   "devDependencies": {
     "vite": "^7.1.7"
+  },
+  "dependencies": {
+    "firebase": "^13.4.0"
   }
 }

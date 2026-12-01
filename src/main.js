@@ -1,5 +1,13 @@
 import './style.css';
-import { isSupabaseConfigured, supabase } from './lib/supabase.js';
+import {
+  createUserWithEmailAndPassword,
+  onAuthStateChanged,
+  signInAnonymously,
+  signInWithEmailAndPassword,
+  signOut as firebaseSignOut,
+} from 'firebase/auth';
+import { onChildAdded, onValue, push, ref, remove, set } from 'firebase/database';
+import { firebaseAuth, isFirebaseConfigured, realtimeDb } from './lib/firebase.js';
 
 const icon = (name, size = 20) => {
   const paths = {
@@ -40,13 +48,22 @@ const state = {
   filter: 'All games',
   game: null,
   tycoon: null,
+  roomInviteId: null,
+  roomId: null,
+  playerId: null,
+  roomHost: false,
+  roomStatus: '',
+  onlinePeers: {},
   yahtzee: null,
   blackjack: { balance: 1000, bet: 50, player: [], dealer: [], active: false, message: 'Place your bet and deal a hand.', roundOver: true },
 };
 
 const app = document.querySelector('#app');
+let tycoonChannel = null;
+let tycoonBotTimer = null;
 
 function render() {
+  const accountUser = state.user && !state.user.isAnonymous;
   app.innerHTML = `
     <header class="topbar">
       <a class="brand" href="#" data-page="home" aria-label="Tabletop Club home"><span class="brand-mark">t<span>c</span></span><span>tabletop<span class="brand-light">club</span></span></a>
@@ -56,7 +73,7 @@ function render() {
         <button class="nav-link ${state.page === 'casino' ? 'active' : ''}" data-page="casino">Casino <span class="nav-lock">${icon('lock', 13)}</span></button>
       </nav>
       <div class="topbar-right">
-        ${state.user
+        ${accountUser
           ? `<span class="user-pill">${icon('check', 15)} ${escapeHtml(state.user.email?.split('@')[0] ?? 'Player')}</span><button class="button button-outline button-small" data-action="signout">Sign out</button>`
           : `<button class="button button-outline button-small" data-page="casino">Sign in</button>`}
         <button class="menu-toggle" data-action="menu" aria-label="Open menu">☰</button>
@@ -69,7 +86,7 @@ function render() {
 }
 
 function renderPage() {
-  if (state.page === 'casino') return state.user ? renderCasino() : renderAuthGate();
+  if (state.page === 'casino') return state.user && !state.user.isAnonymous ? renderCasino() : renderAuthGate();
   if (state.page === 'boards') return renderBoards();
   if (state.page === 'game') return renderGame();
   return renderHome();
@@ -107,7 +124,7 @@ function renderBoards() {
 }
 
 function renderAuthGate() {
-  const configured = isSupabaseConfigured;
+  const configured = isFirebaseConfigured;
   return `<section class="casino-shell">
     <div class="casino-heading"><div><div class="eyebrow"><span class="eyebrow-dot"></span> THE CASINO LOUNGE</div><h1>A little luck.<br/><span>A lot of fun.</span></h1><p>Classic casino-style games, played just for fun with virtual chips. No real-money gambling.</p></div><div class="casino-art"><span>♠</span><span>♥</span><span>♣</span><span>♦</span><div class="casino-chip">21</div></div></div>
     <div class="auth-panel"><div class="auth-illustration"><div class="auth-lock">${icon('lock', 23)}</div><div class="eyebrow">MEMBERS’ TABLE</div><h2>Your seat is<br/>waiting.</h2><p>Sign in to play Blackjack and join the casino lounge.</p><div class="auth-benefits"><span>${icon('check', 15)} Private, account-based access</span><span>${icon('check', 15)} Virtual chips only</span><span>${icon('check', 15)} No real-money play</span></div></div>
@@ -144,6 +161,7 @@ function renderGame() {
 }
 
 function renderTycoon() {
+  if (state.roomInviteId && !state.tycoon) return renderTycoonJoin();
   const game = state.tycoon ?? createTycoon();
   const track = [
     { name: 'START', type: 'start', icon: '🚩' }, { name: 'Maple Lane', type: 'property', price: 180, rent: 35, icon: '🏡' },
@@ -154,11 +172,22 @@ function renderTycoon() {
     { name: 'City Tax', type: 'tax', icon: '🧾' }, { name: 'Grand Station', type: 'property', price: 400, rent: 90, icon: '🚂' },
   ];
   const spots = [...track.slice(0, 4), ...track.slice(4, 7), ...track.slice(7, 10), ...track.slice(10, 12)];
-  return `<section class="game-page"><div class="game-page-head"><div><button class="back-link" data-page="boards">← Back to games</button><div class="eyebrow">A FRIENDLY PROPERTY GAME</div><h1>Property <span>Tycoon</span></h1><p>Roll your way around town. Buy properties and collect rent.</p></div><div class="game-stats"><span>YOUR CASH</span><b>🪙 ${(game.cash).toLocaleString()}</b><small>Properties: ${Object.keys(game.owned).length}</small></div></div><div class="tycoon-layout"><div class="tycoon-board">${spots.map((tile, index) => {
+  const currentPlayer = game.players[game.turnIndex];
+  const myPlayer = game.players.find((player) => player.id === state.playerId);
+  const myTurn = currentPlayer?.id === state.playerId;
+  const ownedCount = Object.values(game.owned).filter((owner) => owner === state.playerId).length;
+  const inviteUrl = state.roomId ? roomInviteUrl(state.roomId) : '';
+  return `<section class="game-page"><div class="game-page-head"><div><button class="back-link" data-page="boards">← Back to games</button><div class="eyebrow">A FRIENDLY PROPERTY GAME</div><h1>Property <span>Tycoon</span></h1><p>Roll your way around town. Buy properties and collect rent.</p></div><div class="game-stats"><span>YOUR CASH</span><b>🪙 ${(myPlayer?.cash ?? 1200).toLocaleString()}</b><small>Properties: ${ownedCount}</small></div></div>
+    ${game.mode === 'online' ? `<div class="room-banner"><div><span class="room-status-dot"></span><b>Online room</b><span>${game.players.filter((player) => player.kind === 'human').length} player${game.players.filter((player) => player.kind === 'human').length === 1 ? '' : 's'} · bots fill open seats</span></div><button class="button button-outline button-small" data-action="copy-invite">${icon('users', 14)} Copy invite link</button><button class="skip-buy" data-action="leave-room">Leave room</button><span class="room-code">${escapeHtml(state.roomId ?? '')}</span><span class="room-status-copy">${escapeHtml(state.roomStatus)}</span></div>` : `<div class="online-prompt"><span class="online-prompt-icon">${icon('users', 20)}</span><div><b>Want to play with friends?</b><span>Create an invite room. Friends can join from another device; bots fill the remaining seats.</span></div><button class="button button-outline button-small" data-action="create-room" ${!isFirebaseConfigured ? 'disabled title="Configure Firebase to enable online rooms"' : ''}>Create online room ${icon('arrow', 14)}</button></div>${!isFirebaseConfigured ? '<p class="online-config-note">Online rooms need Firebase configured in <code>.env</code>.</p>' : ''}`}
+    <div class="tycoon-layout"><div class="tycoon-board">${spots.map((tile, index) => {
     const owner = game.owned[index];
-    const playerHere = game.position === index;
-    return `<div class="property-tile ${tile.type} ${playerHere ? 'player-here' : ''} ${owner ? 'owned' : ''}"><span class="tile-icon">${tile.icon}</span><b>${tile.name}</b>${tile.price ? `<small>🪙 ${tile.price}</small>` : '<small>' + (tile.type === 'tax' ? 'Pay 100' : tile.type === 'start' ? 'Collect 200' : 'Draw a card') + '</small>'}${owner ? `<span class="owner-dot">${owner === 'you' ? 'YOU' : 'BOT'}</span>` : ''}${playerHere ? '<span class="player-marker" title="You">●</span>' : ''}${game.botPosition === index ? '<span class="bot-marker" title="Neighbor">●</span>' : ''}</div>`;
-  }).join('')}<div class="tycoon-center"><span class="center-icon">🏘️</span><b>MAPLEWOOD</b><span>${escapeHtml(game.message)}</span><div class="dice-result">${game.lastRoll ? `🎲 ${game.lastRoll}` : '🎲 Roll to begin'}</div></div></div><aside class="tycoon-side"><div class="turn-card"><div class="eyebrow">${game.turn === 'you' ? 'YOUR TURN' : 'NEIGHBOR’S TURN'}</div><h2>${game.turn === 'you' ? 'Make your move.' : 'Your neighbor is up.'}</h2><p>${game.message}</p><button class="button button-primary full-button" data-action="tycoon-roll" ${game.turn !== 'you' || game.pending ? 'disabled' : ''}>${icon('dice', 17)} Roll the dice</button>${game.pending ? `<button class="button button-outline full-button buy-button" data-action="tycoon-buy">Buy ${game.pending.name} · 🪙 ${game.pending.price}</button><button class="skip-buy" data-action="tycoon-skip">Pass on property</button>` : ''}<div class="log-list">${game.log.slice(-4).reverse().map((entry) => `<span>${escapeHtml(entry)}</span>`).join('')}</div></div><div class="turn-note">You and one neighbor take turns. Pass Start to collect 🪙 200.</div></aside></div></section>`;
+    const playersHere = game.players.filter((player) => player.position === index);
+    return `<div class="property-tile ${tile.type} ${playersHere.length ? 'player-here' : ''} ${owner ? 'owned' : ''}"><span class="tile-icon">${tile.icon}</span><b>${tile.name}</b>${tile.price ? `<small>🪙 ${tile.price}</small>` : '<small>' + (tile.type === 'tax' ? 'Pay 100' : tile.type === 'start' ? 'Collect 200' : 'Draw a card') + '</small>'}${owner ? `<span class="owner-dot">${escapeHtml(game.players.find((player) => player.id === owner)?.name ?? 'Player')}</span>` : ''}${playersHere.map((player, markerIndex) => `<span class="player-marker ${player.kind === 'bot' ? 'bot-marker' : ''}" style="left:${5 + markerIndex * 12}px" title="${escapeHtml(player.name)}">●</span>`).join('')}</div>`;
+  }).join('')}<div class="tycoon-center"><span class="center-icon">🏘️</span><b>MAPLEWOOD</b><span>${escapeHtml(game.message)}</span><div class="dice-result">${game.lastRoll ? `🎲 ${game.lastRoll}` : '🎲 Roll to begin'}</div></div></div><aside class="tycoon-side"><div class="turn-card"><div class="eyebrow">${myTurn ? 'YOUR TURN' : `${escapeHtml(currentPlayer?.name ?? 'Waiting')}’S TURN`}</div><h2>${myTurn ? 'Make your move.' : `${escapeHtml(currentPlayer?.name ?? 'Neighbor')} is up.`}</h2><p>${escapeHtml(game.message)}</p><button class="button button-primary full-button" data-action="tycoon-roll" ${!myTurn || game.pending ? 'disabled' : ''}>${icon('dice', 17)} Roll the dice</button>${game.pending && myTurn ? `<button class="button button-outline full-button buy-button" data-action="tycoon-buy">Buy ${escapeHtml(game.pending.name)} · 🪙 ${game.pending.price}</button><button class="skip-buy" data-action="tycoon-skip">Pass on property</button>` : ''}<div class="player-list">${game.players.map((player) => `<div class="player-row"><span class="player-dot ${player.kind === 'bot' ? 'bot' : ''}"></span><span>${escapeHtml(player.name)}${player.id === state.playerId ? ' (you)' : ''}</span><span>🪙 ${player.cash}</span></div>`).join('')}</div><div class="log-list">${game.log.slice(-4).reverse().map((entry) => `<span>${escapeHtml(entry)}</span>`).join('')}</div></div><div class="turn-note">Pass Start to collect 🪙 200. Invite links work while the room creator stays connected.</div></aside></div></section>`;
+}
+
+function renderTycoonJoin() {
+  return `<section class="coming-soon room-join"><button class="back-link" data-page="boards">← Back to games</button><div class="game-emoji peach">🏡</div><div class="eyebrow">YOU’RE INVITED</div><h1>Join Property Tycoon</h1><p>Enter a name to join the room. A Firebase connection is needed to play online.</p><form id="join-room-form" class="join-room-form"><label for="join-room-name">Your player name</label><input id="join-room-name" name="name" maxlength="20" placeholder="e.g. Alex" autocomplete="nickname" required ${!isFirebaseConfigured ? 'disabled' : ''}><button class="button button-primary" type="submit" ${!isFirebaseConfigured ? 'disabled' : ''}>Join game ${icon('arrow', 15)}</button></form>${!isFirebaseConfigured ? '<div class="config-notice"><b>Online play isn’t connected yet</b><span>The room invite will work after the owner configures Firebase Auth and Realtime Database. See the setup steps in README.</span></div>' : ''}<p class="room-wait-message">${escapeHtml(state.roomStatus)}</p></section>`;
 }
 
 function renderYahtzee() {
@@ -182,7 +211,27 @@ function renderHand(cards, reveal) {
 }
 
 function createTycoon() {
-  return { cash: 1200, botCash: 1200, position: 0, botPosition: 0, owned: {}, turn: 'you', pending: null, lastRoll: 0, message: 'You go first. Good luck!', log: ['A new game begins.'] };
+  const playerId = crypto.randomUUID();
+  state.playerId = playerId;
+  state.roomId = null;
+  state.roomInviteId = null;
+  state.roomHost = false;
+  state.roomStatus = '';
+  state.onlinePeers = {};
+  return {
+    mode: 'solo',
+    hostId: playerId,
+    players: [
+      { id: playerId, name: 'You', kind: 'human', cash: 1200, position: 0 },
+      { id: 'bot-1', name: 'Neighbor', kind: 'bot', cash: 1200, position: 0 },
+    ],
+    turnIndex: 0,
+    owned: {},
+    pending: null,
+    lastRoll: 0,
+    message: 'You go first. Good luck!',
+    log: ['A new game begins.'],
+  };
 }
 
 function createYahtzee() {
@@ -298,6 +347,11 @@ function bindEvents() {
     const formData = new FormData(event.currentTarget);
     signIn(String(formData.get('email')), String(formData.get('password')));
   });
+  app.querySelector('#join-room-form')?.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const formData = new FormData(event.currentTarget);
+    joinTycoonRoom(state.roomInviteId, String(formData.get('name') ?? '').trim());
+  });
 }
 
 async function signIn(email, password) {
@@ -359,11 +413,17 @@ function onAction(button) {
     app.querySelector('.main-nav')?.classList.toggle('nav-open');
     return;
   }
+  if (action === 'create-room') return createTycoonRoom();
+  if (action === 'copy-invite') return copyRoomInvite();
+  if (action === 'leave-room') return leaveTycoonRoom();
   if (action === 'start-game') {
     const game = button.dataset.game;
     if (game === 'blackjack') return openPage('casino');
     state.game = game;
-    if (game === 'tycoon') state.tycoon = createTycoon();
+    if (game === 'tycoon') {
+      disconnectTycoonChannel();
+      state.tycoon = createTycoon();
+    }
     if (game === 'yahtzee') state.yahtzee = createYahtzee();
     state.page = 'game';
     render();
@@ -378,9 +438,9 @@ function onAction(button) {
     if (handTotal(state.blackjack.player) > 21) finishBlackjack();
   }
   if (action === 'stand' && state.blackjack.active) finishBlackjack();
-  if (action === 'tycoon-roll') tycoonRoll();
-  if (action === 'tycoon-buy') tycoonBuy();
-  if (action === 'tycoon-skip') tycoonSkip();
+  if (action === 'tycoon-roll') submitTycoonAction('roll');
+  if (action === 'tycoon-buy') submitTycoonAction('buy');
+  if (action === 'tycoon-skip') submitTycoonAction('skip');
   if (action === 'yahtzee-roll') yahtzeeRoll();
   if (action === 'hold-die') {
     const index = Number(button.dataset.index);
@@ -393,90 +453,338 @@ function onAction(button) {
   render();
 }
 
-function tycoonRoll() {
+const tycoonSpaces = [
+  { name: 'START', type: 'start' }, { name: 'Maple Lane', type: 'property', price: 180, rent: 35 }, { name: 'Community Chest', type: 'event' },
+  { name: 'Pine Street', type: 'property', price: 220, rent: 45 }, { name: 'City Tax', type: 'tax' }, { name: 'Harbor View', type: 'property', price: 280, rent: 55 },
+  { name: 'Free Parking', type: 'rest' }, { name: 'Oak Avenue', type: 'property', price: 320, rent: 65 }, { name: 'Lucky Day', type: 'event' },
+  { name: 'Sunset Blvd', type: 'property', price: 360, rent: 75 }, { name: 'City Tax', type: 'tax' }, { name: 'Grand Station', type: 'property', price: 400, rent: 90 },
+];
+
+function currentTycoonPlayer() {
+  return state.tycoon?.players[state.tycoon.turnIndex];
+}
+
+function submitTycoonAction(action) {
   const game = state.tycoon;
-  if (!game || game.turn !== 'you' || game.pending) return;
-  const roll = Math.floor(Math.random() * 6) + 1;
-  const previous = game.position;
-  game.position = (game.position + roll) % 12;
-  if (game.position < previous) game.cash += 200;
-  game.lastRoll = roll;
-  const track = [
-    { name: 'START', type: 'start' }, { name: 'Maple Lane', type: 'property', price: 180, rent: 35 }, { name: 'Community Chest', type: 'event' },
-    { name: 'Pine Street', type: 'property', price: 220, rent: 45 }, { name: 'City Tax', type: 'tax' }, { name: 'Harbor View', type: 'property', price: 280, rent: 55 },
-    { name: 'Free Parking', type: 'rest' }, { name: 'Oak Avenue', type: 'property', price: 320, rent: 65 }, { name: 'Lucky Day', type: 'event' },
-    { name: 'Sunset Blvd', type: 'property', price: 360, rent: 75 }, { name: 'City Tax', type: 'tax' }, { name: 'Grand Station', type: 'property', price: 400, rent: 90 },
-  ];
-  const tile = track[game.position];
-  if (tile.type === 'property' && !game.owned[game.position]) {
-    if (game.cash >= tile.price) game.pending = tile;
-    else game.message = `You landed on ${tile.name}, but need more cash to buy it.`;
-  } else if (game.owned[game.position] === 'bot') {
-    game.cash -= tile.rent;
-    game.message = `Paid 🪙 ${tile.rent} rent at ${tile.name}.`;
-  } else if (tile.type === 'tax') {
-    game.cash -= 100;
-    game.message = 'City tax! Paid 🪙 100.';
-  } else if (tile.type === 'event') {
-    const amount = Math.random() > 0.5 ? 100 : -75;
-    game.cash += amount;
-    game.message = amount > 0 ? 'Community bonus! Collected 🪙 100.' : 'A small repair bill: paid 🪙 75.';
-  } else game.message = tile.type === 'start' ? 'Back at Start — collect 🪙 200!' : `A quiet stop at ${tile.name}.`;
-  if (previous !== 0 && game.position < previous) game.message = `Passed Start — collected 🪙 200. ${game.message}`;
-  game.log.push(`You rolled ${roll}: ${tile.name}.`);
-  if (!game.pending) {
-    game.turn = 'bot';
-    window.setTimeout(tycoonBotTurn, 700);
+  const currentPlayer = currentTycoonPlayer();
+  if (!game || currentPlayer?.id !== state.playerId || currentPlayer.kind !== 'human') return;
+  if (game.mode === 'online' && !state.roomHost) {
+    sendRoomMessage('action', { playerId: state.playerId, action });
+    return;
+  }
+  applyTycoonAction(state.playerId, action);
+}
+
+function applyTycoonAction(playerId, action) {
+  const game = state.tycoon;
+  const player = currentTycoonPlayer();
+  if (!game || player?.id !== playerId) return;
+  if (action === 'roll' && !game.pending) {
+    const roll = Math.floor(Math.random() * 6) + 1;
+    const previous = player.position;
+    player.position = (player.position + roll) % tycoonSpaces.length;
+    game.lastRoll = roll;
+    const tile = tycoonSpaces[player.position];
+    if (player.position < previous) player.cash += 200;
+    const ownerId = game.owned[player.position];
+    if (tile.type === 'property' && !ownerId) {
+      if (player.cash >= tile.price) {
+        game.pending = { space: player.position, name: tile.name, price: tile.price };
+        game.message = `${player.name} landed on ${tile.name}. Buy it or pass?`;
+      } else {
+        game.message = `${player.name} landed on ${tile.name}, but needs more cash to buy it.`;
+      }
+    } else if (ownerId && ownerId !== player.id) {
+      const owner = game.players.find((candidate) => candidate.id === ownerId);
+      const rent = Math.min(tile.rent ?? 0, player.cash);
+      player.cash -= rent;
+      if (owner) owner.cash += rent;
+      game.message = `${player.name} paid 🪙 ${rent} rent at ${tile.name}.`;
+    } else if (tile.type === 'tax') {
+      const tax = Math.min(100, player.cash);
+      player.cash -= tax;
+      game.message = `${player.name} paid 🪙 ${tax} city tax.`;
+    } else if (tile.type === 'event') {
+      const amount = Math.random() > 0.5 ? 100 : -75;
+      player.cash = Math.max(0, player.cash + amount);
+      game.message = amount > 0 ? `${player.name} collected a 🪙 100 community bonus.` : `${player.name} paid 🪙 75 for repairs.`;
+    } else {
+      game.message = tile.type === 'start' ? `${player.name} landed on Start.` : `${player.name} stopped at ${tile.name}.`;
+    }
+    if (player.position < previous) game.message += ' Passed Start — collected 🪙 200!';
+    game.log.push(`${player.name} rolled ${roll}: ${tile.name}.`);
+    if (!game.pending) advanceTycoonTurn();
+  } else if (action === 'buy' && game.pending) {
+    const property = game.pending;
+    if (player.cash < property.price || game.owned[property.space]) return;
+    player.cash -= property.price;
+    game.owned[property.space] = player.id;
+    game.message = `${player.name} bought ${property.name}!`;
+    game.log.push(`${player.name} bought ${property.name}.`);
+    game.pending = null;
+    advanceTycoonTurn();
+  } else if (action === 'skip' && game.pending) {
+    game.message = `${player.name} passed on ${game.pending.name}.`;
+    game.pending = null;
+    advanceTycoonTurn();
+  } else {
+    return;
+  }
+  syncTycoonGame();
+}
+
+function advanceTycoonTurn() {
+  const game = state.tycoon;
+  game.turnIndex = (game.turnIndex + 1) % game.players.length;
+}
+
+function syncTycoonGame() {
+  render();
+  if (state.roomHost) publishTycoonSnapshot();
+  scheduleTycoonBotTurn();
+}
+
+function scheduleTycoonBotTurn() {
+  window.clearTimeout(tycoonBotTimer);
+  const game = state.tycoon;
+  const player = currentTycoonPlayer();
+  if (!game || player?.kind !== 'bot' || (game.mode === 'online' && !state.roomHost)) return;
+  tycoonBotTimer = window.setTimeout(() => {
+    const bot = currentTycoonPlayer();
+    if (!bot || bot.kind !== 'bot') return;
+    const action = game.pending ? (bot.cash > game.pending.price + 100 ? 'buy' : 'skip') : 'roll';
+    applyTycoonAction(bot.id, action);
+  }, 850);
+}
+
+function createTycoonRoom() {
+  if (!supabase || !isSupabaseConfigured) {
+    state.notice = 'Configure Supabase in .env to create an online room.';
+    render();
+    return;
+  }
+  const roomId = crypto.randomUUID();
+  const playerId = crypto.randomUUID();
+  state.tycoon = {
+    mode: 'online',
+    hostId: playerId,
+    players: [
+      { id: playerId, name: 'Host', kind: 'human', cash: 1200, position: 0 },
+      ...Array.from({ length: 3 }, (_, index) => ({ id: `bot-${index + 1}`, name: `Neighbor ${index + 1}`, kind: 'bot', cash: 1200, position: 0 })),
+    ],
+    turnIndex: 0,
+    owned: {},
+    pending: null,
+    lastRoll: 0,
+    message: 'Invite friends to join. Bots fill any empty seats.',
+    log: ['A new online room is ready.'],
+  };
+  state.roomId = roomId;
+  state.roomInviteId = null;
+  state.playerId = playerId;
+  state.roomHost = true;
+  state.roomStatus = 'Connecting to the room…';
+  state.onlinePeers = {};
+  state.notice = '';
+  connectTycoonChannel(roomId, playerId, 'Host', true);
+  render();
+}
+
+function joinTycoonRoom(roomId, name) {
+  if (!supabase || !isSupabaseConfigured || !roomId) {
+    state.notice = 'Online rooms need a configured Supabase project.';
+    render();
+    return;
+  }
+  if (!name) {
+    state.roomStatus = 'Enter a player name to join.';
+    render();
+    return;
+  }
+  const playerId = getRoomPlayerId(roomId);
+  state.playerId = playerId;
+  state.roomId = roomId;
+  state.roomHost = false;
+  state.roomStatus = 'Connecting to the room…';
+  state.notice = '';
+  connectTycoonChannel(roomId, playerId, name.slice(0, 20), false);
+  render();
+}
+
+function getRoomPlayerId(roomId) {
+  const key = `tycoon-room:${roomId}`;
+  try {
+    const savedId = window.sessionStorage.getItem(key);
+    if (savedId && /^[0-9a-f-]{36}$/i.test(savedId)) return savedId;
+    const playerId = crypto.randomUUID();
+    window.sessionStorage.setItem(key, playerId);
+    return playerId;
+  } catch {
+    return crypto.randomUUID();
   }
 }
 
-function tycoonBuy() {
-  const game = state.tycoon;
-  if (!game?.pending) return;
-  const index = game.position;
-  game.cash -= game.pending.price;
-  game.owned[index] = 'you';
-  game.message = `You bought ${game.pending.name}!`;
-  game.log.push(`Bought ${game.pending.name}.`);
-  game.pending = null;
-  game.turn = 'bot';
-  render();
-  window.setTimeout(tycoonBotTurn, 700);
-}
-
-function tycoonSkip() {
-  if (!state.tycoon) return;
-  state.tycoon.message = `Passed on ${state.tycoon.pending.name}.`;
-  state.tycoon.pending = null;
-  state.tycoon.turn = 'bot';
-  render();
-  window.setTimeout(tycoonBotTurn, 700);
-}
-
-function tycoonBotTurn() {
-  const game = state.tycoon;
-  if (!game || state.game !== 'tycoon' || state.page !== 'game') return;
-  const roll = Math.floor(Math.random() * 6) + 1;
-  const previous = game.botPosition;
-  game.botPosition = (game.botPosition + roll) % 12;
-  const botTrack = [
-    { name: 'START', type: 'start' }, { name: 'Maple Lane', type: 'property', price: 180, rent: 35 }, { name: 'Community Chest', type: 'event' },
-    { name: 'Pine Street', type: 'property', price: 220, rent: 45 }, { name: 'City Tax', type: 'tax' }, { name: 'Harbor View', type: 'property', price: 280, rent: 55 },
-    { name: 'Free Parking', type: 'rest' }, { name: 'Oak Avenue', type: 'property', price: 320, rent: 65 }, { name: 'Lucky Day', type: 'event' },
-    { name: 'Sunset Blvd', type: 'property', price: 360, rent: 75 }, { name: 'City Tax', type: 'tax' }, { name: 'Grand Station', type: 'property', price: 400, rent: 90 },
-  ];
-  if (game.botPosition < previous) game.botCash += 200;
-  const tile = botTrack[game.botPosition];
-  if (tile.type === 'property' && !game.owned[game.botPosition] && game.botCash >= tile.price && Math.random() > 0.3) {
-    game.botCash -= tile.price;
-    game.owned[game.botPosition] = 'bot';
+async function connectTycoonChannel(roomId, playerId, name, isHost) {
+  try {
+    const { data: { session }, error: sessionError } = await supabase.auth.getSession();
+    if (sessionError) throw sessionError;
+    if (!session) {
+      const { error } = await supabase.auth.signInAnonymously();
+      if (error) throw error;
+    }
+  } catch (error) {
+    state.roomStatus = `Could not enable guest access: ${error.message}`;
+    state.notice = state.roomStatus;
+    render();
+    return;
   }
-  else if (game.owned[game.botPosition] === 'you') game.cash += tile.rent;
-  else if (tile.type === 'tax') game.cash = Math.max(0, game.cash - 100);
-  game.log.push(`Neighbor rolled ${roll}: ${tile.name}.`);
-  game.turn = 'you';
-  game.message = `Neighbor landed on ${tile.name}. Your turn!`;
+  if (tycoonChannel) supabase.removeChannel(tycoonChannel);
+  const channel = supabase.channel(`tycoon:${roomId}`, {
+    config: { private: true, broadcast: { self: false }, presence: { key: playerId } },
+  });
+  tycoonChannel = channel;
+  channel
+    .on('broadcast', { event: 'join' }, ({ payload }) => {
+      if (!state.roomHost || payload?.roomId !== state.roomId) return;
+      addTycoonGuest(payload);
+    })
+    .on('broadcast', { event: 'snapshot' }, ({ payload }) => {
+      if (payload?.roomId !== roomId || payload?.game?.hostId !== payload?.hostId) return;
+      if (state.roomHost && payload.hostId !== state.playerId) return;
+      if (!state.roomHost) {
+        state.tycoon = payload.game;
+        state.roomInviteId = null;
+        state.roomStatus = '';
+        state.roomHost = false;
+        render();
+      }
+    })
+    .on('broadcast', { event: 'action' }, ({ payload }) => {
+      if (!state.roomHost || payload?.roomId !== state.roomId) return;
+      applyTycoonAction(payload.playerId, payload.action);
+    })
+    .on('broadcast', { event: 'room-full' }, ({ payload }) => {
+      if (payload?.playerId !== state.playerId) return;
+      state.roomStatus = 'Sorry, this room is full (maximum 4 players).';
+      render();
+    })
+    .on('presence', { event: 'sync' }, () => {
+      state.onlinePeers = channel.presenceState();
+      render();
+    })
+    .subscribe(async (status) => {
+      if (status === 'SUBSCRIBED') {
+        state.roomStatus = isHost ? 'Room ready — invite friends to join.' : 'Waiting for the room host…';
+        try {
+          await channel.track({ playerId, name });
+          if (isHost) publishTycoonSnapshot();
+          else await sendRoomMessage('join', { roomId, playerId, name });
+        } catch (error) {
+          state.roomStatus = `Could not join this room: ${error.message}`;
+          state.notice = state.roomStatus;
+        }
+        render();
+        if (!isHost) {
+          window.setTimeout(() => {
+            if (!state.tycoon && state.roomId === roomId) {
+              state.roomStatus = 'No host response yet. Make sure the room creator is still connected.';
+              render();
+            }
+          }, 6000);
+        }
+      } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+        state.roomStatus = 'Could not connect to this room. Check your Supabase Realtime setup.';
+        state.notice = state.roomStatus;
+        render();
+      }
+    });
+}
+
+function addTycoonGuest(payload) {
+  const game = state.tycoon;
+  const guestName = typeof payload?.name === 'string' ? payload.name.trim().slice(0, 20) : '';
+  if (typeof payload?.playerId !== 'string' || !guestName) return;
+  if (!game || game.players.some((player) => player.id === payload.playerId)) {
+    if (game) publishTycoonSnapshot();
+    return;
+  }
+  const botIndex = game.players.findIndex((player) => player.kind === 'bot');
+  if (botIndex < 0) {
+    sendRoomMessage('room-full', { playerId: payload.playerId });
+    return;
+  }
+  const bot = game.players[botIndex];
+  const guest = { ...bot, id: payload.playerId, name: guestName, kind: 'human' };
+  game.players[botIndex] = guest;
+  Object.keys(game.owned).forEach((space) => {
+    if (game.owned[space] === bot.id) game.owned[space] = guest.id;
+  });
+  game.log.push(`${guest.name} joined the game.`);
+  game.message = `${guest.name} joined the room.`;
+  publishTycoonSnapshot();
   render();
+}
+
+function publishTycoonSnapshot() {
+  if (!state.roomHost || !state.tycoon || !state.roomId) return;
+  sendRoomMessage('snapshot', {
+    roomId: state.roomId,
+    hostId: state.playerId,
+    game: state.tycoon,
+  });
+}
+
+async function sendRoomMessage(event, payload) {
+  if (!tycoonChannel) {
+    state.notice = 'Not connected to the room. Reconnect before making a move.';
+    render();
+    return;
+  }
+  try {
+    const status = await tycoonChannel.send({ type: 'broadcast', event, payload });
+    if (status !== 'ok') throw new Error(status);
+  } catch (error) {
+    state.notice = `Could not send game update: ${error.message}`;
+    render();
+  }
+}
+
+function roomInviteUrl(roomId) {
+  const url = new URL(window.location.href);
+  url.search = '';
+  url.searchParams.set('room', roomId);
+  return url.toString();
+}
+
+async function copyRoomInvite() {
+  if (!state.roomId) return;
+  try {
+    await navigator.clipboard.writeText(roomInviteUrl(state.roomId));
+    state.notice = 'Invite link copied. Send it to your friends!';
+  } catch {
+    state.notice = `Copy this invite link: ${roomInviteUrl(state.roomId)}`;
+  }
+  render();
+}
+
+async function leaveTycoonRoom() {
+  window.clearTimeout(tycoonBotTimer);
+  disconnectTycoonChannel();
+  state.tycoon = createTycoon();
+  state.roomId = null;
+  state.roomInviteId = null;
+  state.roomHost = false;
+  state.onlinePeers = {};
+  const url = new URL(window.location.href);
+  url.searchParams.delete('room');
+  window.history.replaceState({}, '', url);
+  render();
+}
+
+function disconnectTycoonChannel() {
+  window.clearTimeout(tycoonBotTimer);
+  if (tycoonChannel && supabase) supabase.removeChannel(tycoonChannel);
+  tycoonChannel = null;
 }
 
 function yahtzeeRoll() {
@@ -501,13 +809,24 @@ function scoreCategory(category) {
 
 if (supabase) {
   supabase.auth.getSession().then(({ data }) => {
-    state.user = data.session?.user ?? null;
+    if (data.session?.user) state.user = data.session.user;
     render();
   });
   supabase.auth.onAuthStateChange((_event, session) => {
     state.user = session?.user ?? null;
     render();
   });
+}
+
+const invitedRoomId = new URLSearchParams(window.location.search).get('room');
+if (invitedRoomId) {
+  if (/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(invitedRoomId)) {
+    state.page = 'game';
+    state.game = 'tycoon';
+    state.roomInviteId = invitedRoomId;
+  } else {
+    state.notice = 'That room invite link is invalid.';
+  }
 }
 
 render();
