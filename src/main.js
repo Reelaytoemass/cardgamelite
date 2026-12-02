@@ -6,7 +6,7 @@ import {
   signInWithEmailAndPassword,
   signOut as firebaseSignOut,
 } from '@firebase/auth';
-import { onChildAdded, onValue, push, ref, remove, set } from '@firebase/database';
+import { get, onChildAdded, onValue, push, ref, remove, set } from '@firebase/database';
 import { Chess } from 'chess.js';
 import { firebaseAuth, isFirebaseConfigured, realtimeDb } from './lib/firebase.js';
 
@@ -45,7 +45,7 @@ const games = [
   { id: 'solitaire', title: 'Solitaire', category: 'Card game', players: '1 player', time: '10 min', icon: '🂱', color: 'yellow', description: 'A little solo card break, whenever you need one.', status: 'Coming soon' },
 ];
 
-const casinoGames = ['blackjack', 'roulette', 'slots', 'baccarat', 'craps'].map((id) => games.find((game) => game.id === id));
+const casinoGames = games.filter((game) => game.category === 'Casino');
 
 const tycoonSpaces = [
   { name: 'GO', type: 'start', icon: '🚩' },
@@ -169,6 +169,7 @@ const state = {
   casinoGame: 'blackjack',
   casinoBalance: 1000,
   casinoDebt: 0,
+  casinoBalanceReady: false,
   blackjack: { bet: 50, roundBet: 0, player: [], dealer: [], active: false, message: 'Place your bet and deal a hand.', roundOver: true },
   roulette: { bet: 50, betType: 'number', number: 7, outcome: null, message: 'Choose your bet, then spin the wheel.' },
   slots: { bet: 50, reels: ['❔', '❔', '❔'], message: 'Place your bet and spin.' },
@@ -180,6 +181,8 @@ const app = document.querySelector('#app');
 let tycoonUnsubscribers = [];
 let tycoonBotTimer = null;
 let tycoonWriteQueue = Promise.resolve();
+let casinoBalanceUid = null;
+let casinoWriteQueue = Promise.resolve();
 
 function render() {
   const accountUser = state.user && !state.user.isAnonymous;
@@ -259,18 +262,22 @@ function renderAuthGate() {
         <p class="auth-footnote">Signing in is only for access to this section. All games use play money.</p>
       </div>
     </div>
-    <div class="locked-games"><div><div class="eyebrow">INSIDE THE LOUNGE</div><h2>Five games to enjoy.</h2></div><div class="locked-game-list">${casinoGames.map((game) => `<div class="locked-game"><span class="game-emoji ${game.color}">${game.icon}</span><div><b>${game.title}</b><span>${game.description}</span></div>${icon('lock', 16)}</div>`).join('')}</div></div>
+    <div class="locked-games"><div><div class="eyebrow">INSIDE THE LOUNGE</div><h2>Five games to play, with more on the way.</h2></div><div class="locked-game-list">${casinoGames.map((game) => `<div class="locked-game"><span class="game-emoji ${game.color}">${game.icon}</span><div><b>${game.title}${game.status === 'Coming soon' ? ' · Coming soon' : ''}</b><span>${game.description}</span></div>${icon('lock', 16)}</div>`).join('')}</div></div>
   </section>`;
 }
 
 function renderCasino() {
+  if (!state.casinoBalanceReady) {
+    return `<section class="casino-play"><div class="casino-play-heading"><div><div class="eyebrow">THE CASINO LOUNGE</div><h1>Casino <span>lounge</span></h1><p>Classic casino games, just for fun with virtual chips.</p></div><div class="balance-card"><span>YOUR PLAY CHIPS</span><b>Loading…</b><small>Retrieving your saved balance.</small></div></div></section>`;
+  }
   const selectedGame = casinoGames.find((game) => game.id === state.casinoGame) ?? casinoGames[0];
   const loanUnavailable = hasCasinoRoundInProgress();
   return `<section class="casino-play">
-    <div class="casino-play-heading"><div><button class="back-link" data-page="home">← Back to the table</button><div class="eyebrow">THE CASINO LOUNGE</div><h1>Casino <span>lounge</span></h1><p>Classic casino games, just for fun with virtual chips.</p></div><div class="balance-card"><span>YOUR PLAY CHIPS</span><b>🪙 ${state.casinoBalance.toLocaleString()}</b><small>${state.casinoDebt ? `Bank loan owed: 🪙 ${state.casinoDebt.toLocaleString()}` : 'Just for fun — no real money'}</small>${state.casinoBalance < 10 ? loanUnavailable ? '<small>Finish your current round to request a loan.</small>' : '<button class="button button-outline button-small loan-button" data-action="borrow-loan">Borrow 🪙 1,000</button>' : ''}</div></div>
-    <nav class="casino-game-nav" aria-label="Casino games">${casinoGames.map((game) => `<button class="casino-game-tab ${state.casinoGame === game.id ? 'selected' : ''}" data-action="select-casino-game" data-game="${game.id}" aria-pressed="${state.casinoGame === game.id}"><span class="game-emoji ${game.color}">${game.icon}</span><span>${game.title}</span></button>`).join('')}</nav>
+    <div class="casino-play-heading"><div><button class="back-link" data-page="home">← Back to the table</button><div class="eyebrow">THE CASINO LOUNGE</div><h1>Casino <span>lounge</span></h1><p>Classic casino games, just for fun with virtual chips.</p></div><div class="balance-card"><span>YOUR PLAY CHIPS</span><b>🪙 ${state.casinoBalance.toLocaleString()}</b><small>${state.casinoDebt ? `Bank loan owed: 🪙 ${state.casinoDebt.toLocaleString()}` : 'Just for fun — no real money'}</small></div></div>
+    <div class="casino-loan-panel"><div><div class="eyebrow">BANK LOAN</div><h2>Need more chips?</h2><p>Claim 1,000 chips now. Loan debt is repaid from future winnings.</p></div><div class="casino-loan-debt"><span>OUTSTANDING DEBT</span><b>🪙 ${state.casinoDebt.toLocaleString()}</b></div><div class="casino-loan-action"><button class="button button-outline" data-action="borrow-loan" ${loanUnavailable ? 'disabled' : ''}>Claim 🪙 1,000 loan</button>${loanUnavailable ? '<small>Finish your current round before claiming a loan.</small>' : ''}</div></div>
+    <nav class="casino-game-nav" aria-label="Casino games">${casinoGames.map((game) => `<button class="casino-game-tab ${state.casinoGame === game.id ? 'selected' : ''}" data-action="select-casino-game" data-game="${game.id}" aria-pressed="${state.casinoGame === game.id}"><span class="game-emoji ${game.color}">${game.icon}</span><span>${game.title}${game.status === 'Coming soon' ? ' · Soon' : ''}</span></button>`).join('')}</nav>
     <div class="casino-game-content">${renderCasinoGame(selectedGame)}</div>
-    <div class="casino-disclaimer">${icon('lock', 15)} This is a just-for-fun game. Chips have no cash value and cannot be purchased or redeemed.</div>
+    <div class="casino-disclaimer">${icon('lock', 15)} Winning profits are doubled. This is a just-for-fun game; chips have no cash value and cannot be purchased or redeemed.</div>
   </section>`;
 }
 
@@ -279,7 +286,8 @@ function renderCasinoGame(game) {
   if (game.id === 'roulette') return renderRoulette();
   if (game.id === 'slots') return renderSlots();
   if (game.id === 'baccarat') return renderBaccarat();
-  return renderCraps();
+  if (game.id === 'craps') return renderCraps();
+  return `<div class="casino-coming-soon"><span class="game-emoji ${game.color}">${game.icon}</span><h2>${game.title}</h2><p>This casino game is coming soon. Choose another tab to keep playing.</p></div>`;
 }
 
 function renderBlackjack() {
@@ -293,7 +301,7 @@ function renderRoulette() {
   const roulette = state.roulette;
   const betOptions = [['number', 'Number'], ['red', 'Red'], ['black', 'Black'], ['even', 'Even'], ['odd', 'Odd'], ['low', '1–18'], ['high', '19–36']];
   const outcomeColor = roulette.outcome === null ? '' : roulette.outcome === 0 ? 'green' : rouletteRedNumbers.has(roulette.outcome) ? 'red' : 'black';
-  return `<h2 class="casino-game-title">Roulette</h2><p class="casino-game-description">Single-zero wheel. Straight-up numbers pay 35:1; outside bets pay 1:1.</p>
+  return `<h2 class="casino-game-title">Roulette</h2><p class="casino-game-description">Single-zero wheel. Straight-up numbers pay 70:1; outside bets pay 2:1.</p>
     <div class="roulette-layout"><div class="roulette-wheel"><span class="roulette-wheel-label">LAST SPIN</span><b class="roulette-outcome ${outcomeColor}">${roulette.outcome ?? '—'}</b><span>${roulette.outcome === null ? 'Place your bet' : `${outcomeColor === 'green' ? 'Green' : outcomeColor === 'red' ? 'Red' : 'Black'}`}</span></div>
       <div class="roulette-controls"><div class="casino-choice-row">${betOptions.map(([type, label]) => `<button class="choice-button ${roulette.betType === type ? 'selected' : ''}" data-action="roulette-type" data-type="${type}" aria-pressed="${roulette.betType === type}">${label}</button>`).join('')}</div>
         ${roulette.betType === 'number' ? `<label class="casino-select-label" for="roulette-number">Pick a number</label><select id="roulette-number" data-change="roulette-number">${Array.from({ length: 37 }, (_, number) => `<option value="${number}" ${roulette.number === number ? 'selected' : ''}>${number}</option>`).join('')}</select>` : ''}
@@ -305,7 +313,7 @@ function renderRoulette() {
 
 function renderSlots() {
   const slots = state.slots;
-  return `<h2 class="casino-game-title">Slots</h2><p class="casino-game-description">Match three symbols to win. Triple sevens pay 20×, other triples 10×, and pairs 2×.</p>
+  return `<h2 class="casino-game-title">Slots</h2><p class="casino-game-description">Match three symbols to win. Triple sevens pay 39×, other triples 19×, and pairs 3× your bet total.</p>
     <div class="slots-machine"><div class="slot-reels" aria-label="Slot results">${slots.reels.map((symbol) => `<span class="slot-reel">${symbol}</span>`).join('')}</div><p class="casino-result" role="status">${escapeHtml(slots.message)}</p>
       <div class="casino-action-row">${renderCasinoBetControl(slots)}<button class="button button-primary" data-action="spin-slots" ${state.casinoBalance < slots.bet ? 'disabled' : ''}>Spin reels</button></div>
     </div>`;
@@ -313,7 +321,7 @@ function renderSlots() {
 
 function renderBaccarat() {
   const baccarat = state.baccarat;
-  return `<h2 class="casino-game-title">Baccarat</h2><p class="casino-game-description">Punto Banco rules. Player and Banker bets pay 1:1; Tie pays 8:1. Banker wins pay 0.95:1, rounded down to whole chips.</p>
+  return `<h2 class="casino-game-title">Baccarat</h2><p class="casino-game-description">Punto Banco rules. Player and Banker bets pay 2:1; Tie pays 16:1. Banker wins pay 1.9:1, rounded down to whole chips.</p>
     <div class="baccarat-table"><div class="baccarat-hand"><div class="table-label">BANKER <span>${baccarat.result ? baccarat.result.bankerScore : '—'}</span></div><div class="playing-cards">${renderHand(baccarat.banker, true)}</div></div>
       <div class="table-center"><span class="table-star">✦</span><span>${escapeHtml(baccarat.message)}</span><span class="table-star">✦</span></div>
       <div class="baccarat-hand"><div class="table-label">PLAYER <span>${baccarat.result ? baccarat.result.playerScore : '—'}</span></div><div class="playing-cards">${renderHand(baccarat.player, true)}</div></div>
@@ -890,8 +898,8 @@ function finishBlackjack() {
   if (playerTotal > 21) blackjack.message = `Bust! Dealer wins this hand.`;
   else if (dealerTotal > 21 || playerTotal > dealerTotal) {
     const payout = playerTotal === 21 && blackjack.player.length === 2 ? Math.floor(bet * 2.5) : bet * 2;
-    const repaid = settleCasinoWin(bet, payout);
-    blackjack.message = `You win! ${playerTotal} beats ${dealerTotal}. ${casinoPayoutMessage(payout, repaid)}`;
+    const settlement = settleCasinoWin(bet, payout);
+    blackjack.message = `You win! ${playerTotal} beats ${dealerTotal}. ${casinoPayoutMessage(settlement.payout, settlement.repaid)}`;
   } else if (playerTotal === dealerTotal) {
     state.casinoBalance += bet;
     blackjack.message = `It’s a push — your bet is returned.`;
@@ -914,17 +922,17 @@ function hasCasinoRoundInProgress() {
 }
 
 function borrowCasinoLoan() {
-  if (state.casinoBalance >= 10 || hasCasinoRoundInProgress()) return;
+  if (hasCasinoRoundInProgress()) return;
   state.casinoBalance += 1000;
   state.casinoDebt += 1000;
 }
 
 function settleCasinoWin(bet, totalPayout) {
-  const profit = Math.max(0, totalPayout - bet);
+  const profit = Math.max(0, totalPayout - bet) * 2;
   const repaid = Math.min(state.casinoDebt, profit);
   state.casinoDebt -= repaid;
   state.casinoBalance += bet + profit - repaid;
-  return repaid;
+  return { payout: bet + profit, repaid };
 }
 
 function casinoPayoutMessage(totalPayout, repaid) {
@@ -955,8 +963,8 @@ function spinRoulette() {
               : outcome >= 19 && outcome <= 36;
   if (won) {
     const totalPayout = bet * (roulette.betType === 'number' ? 36 : 2);
-    const repaid = settleCasinoWin(bet, totalPayout);
-    roulette.message = `The ball landed on ${outcome}. ${casinoPayoutMessage(totalPayout, repaid)}`;
+    const settlement = settleCasinoWin(bet, totalPayout);
+    roulette.message = `The ball landed on ${outcome}. ${casinoPayoutMessage(settlement.payout, settlement.repaid)}`;
   } else roulette.message = `The ball landed on ${outcome}. No win this spin.`;
 }
 
@@ -974,8 +982,8 @@ function spinSlots() {
   const multiplier = triple ? (slots.reels[0] === '7️⃣' ? 20 : 10) : pair ? 2 : 0;
   if (multiplier) {
     const totalPayout = bet * multiplier;
-    const repaid = settleCasinoWin(bet, totalPayout);
-    slots.message = `${multiplier === 20 ? 'Triple sevens!' : triple ? 'Three of a kind!' : 'A pair!'} ${casinoPayoutMessage(totalPayout, repaid)}`;
+    const settlement = settleCasinoWin(bet, totalPayout);
+    slots.message = `${multiplier === 20 ? 'Triple sevens!' : triple ? 'Three of a kind!' : 'A pair!'} ${casinoPayoutMessage(settlement.payout, settlement.repaid)}`;
   } else slots.message = 'No match this time. Give it another spin.';
 }
 
@@ -1041,8 +1049,8 @@ function dealBaccarat() {
   if (winner === baccarat.betOn) {
     const totalPayout = bet * (winner === 'tie' ? 9 : winner === 'banker' ? 1 : 2);
     const adjustedPayout = winner === 'banker' ? bet + Math.floor(bet * 0.95) : totalPayout;
-    const repaid = settleCasinoWin(bet, adjustedPayout);
-    baccarat.message = `${winner[0].toUpperCase()}${winner.slice(1)} wins ${playerScore}–${bankerScore}. ${casinoPayoutMessage(adjustedPayout, repaid)}`;
+    const settlement = settleCasinoWin(bet, adjustedPayout);
+    baccarat.message = `${winner[0].toUpperCase()}${winner.slice(1)} wins ${playerScore}–${bankerScore}. ${casinoPayoutMessage(settlement.payout, settlement.repaid)}`;
   } else if (winner === 'tie' && baccarat.betOn !== 'tie') {
     state.casinoBalance += bet;
     baccarat.message = `Tie at ${playerScore}. Your Player/Banker bet is returned.`;
@@ -1061,8 +1069,8 @@ function rollCraps() {
   if (!craps.active) {
     if (total === 7 || total === 11) {
       craps.active = false;
-      const repaid = settleCasinoWin(craps.roundBet, craps.roundBet * 2);
-      craps.message = `${total} — Pass Line wins. ${casinoPayoutMessage(craps.roundBet * 2, repaid)}`;
+      const settlement = settleCasinoWin(craps.roundBet, craps.roundBet * 2);
+      craps.message = `${total} — Pass Line wins. ${casinoPayoutMessage(settlement.payout, settlement.repaid)}`;
     } else if (total === 2 || total === 3 || total === 12) {
       craps.message = `${total} — Pass Line loses. Place another bet to roll again.`;
     } else {
@@ -1076,8 +1084,8 @@ function rollCraps() {
     const point = craps.point;
     craps.active = false;
     craps.point = null;
-    const repaid = settleCasinoWin(craps.roundBet, craps.roundBet * 2);
-    craps.message = `You hit ${point} — Pass Line wins. ${casinoPayoutMessage(craps.roundBet * 2, repaid)}`;
+    const settlement = settleCasinoWin(craps.roundBet, craps.roundBet * 2);
+    craps.message = `You hit ${point} — Pass Line wins. ${casinoPayoutMessage(settlement.payout, settlement.repaid)}`;
   } else if (total === 7) {
     const point = craps.point;
     craps.active = false;
@@ -1186,6 +1194,7 @@ async function signOut() {
   if (!firebaseAuth) return;
   try {
     if (state.tycoon?.mode === 'online') await leaveTycoonRoom();
+    await casinoWriteQueue;
     await firebaseSignOut(firebaseAuth);
     state.user = null;
     state.page = 'casino';
@@ -1198,6 +1207,8 @@ async function signOut() {
 
 function onAction(button) {
   const action = button.dataset.action;
+  const previousBalance = state.casinoBalance;
+  const previousDebt = state.casinoDebt;
   if (action === 'signup') return signUp();
   if (action === 'signout') return signOut();
   if (action === 'menu') {
@@ -1266,7 +1277,23 @@ function onAction(button) {
   if (action === 'checkers-square') moveCheckersSquare(Number(button.dataset.row), Number(button.dataset.col));
   if (action === 'new-checkers') state.checkers = createCheckers();
   if (action === 'new-pool') state.pool = createPool();
+  if (state.casinoBalanceReady
+    && (state.casinoBalance !== previousBalance || state.casinoDebt !== previousDebt)) {
+    saveCasinoProgress();
+  }
   render();
+}
+
+function saveCasinoProgress() {
+  if (!realtimeDb || !casinoBalanceUid || !state.casinoBalanceReady) return;
+  const uid = casinoBalanceUid;
+  const progress = { balance: state.casinoBalance, debt: state.casinoDebt };
+  casinoWriteQueue = casinoWriteQueue
+    .then(() => set(ref(realtimeDb, `players/${uid}/casinoProgress`), progress))
+    .catch((error) => {
+      state.notice = `Could not save your casino balance: ${error.message}`;
+      render();
+    });
 }
 
 function currentTycoonPlayer() {
@@ -1729,8 +1756,30 @@ function scoreCategory(category) {
 }
 
 if (firebaseAuth) {
-  onAuthStateChanged(firebaseAuth, (user) => {
+  onAuthStateChanged(firebaseAuth, async (user) => {
     state.user = user;
+    casinoBalanceUid = user && !user.isAnonymous ? user.uid : null;
+    state.casinoBalanceReady = false;
+    if (casinoBalanceUid && realtimeDb) {
+      try {
+        const snapshot = await get(ref(realtimeDb, `players/${casinoBalanceUid}/casinoProgress`));
+        if (casinoBalanceUid !== user.uid) return;
+        const progress = snapshot.val();
+        if (progress && Number.isFinite(progress.balance) && progress.balance >= 0
+          && Number.isFinite(progress.debt) && progress.debt >= 0) {
+          state.casinoBalance = progress.balance;
+          state.casinoDebt = progress.debt;
+        } else {
+          state.casinoBalance = 1000;
+          state.casinoDebt = 0;
+        }
+        state.casinoBalanceReady = true;
+      } catch (error) {
+        if (casinoBalanceUid === user.uid) {
+          state.notice = `Could not load your casino balance: ${error.message}`;
+        }
+      }
+    }
     render();
   });
 }

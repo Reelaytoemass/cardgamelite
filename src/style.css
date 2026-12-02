@@ -176,11 +176,23 @@ h1, h2, h3, p { margin-top: 0; }
 .balance-card b, .game-stats b { color: #315d48; font-family: Manrope,sans-serif; font-size: 21px; }
 .balance-card small, .game-stats small { color: #999f99; font-size: 8px; }
 .loan-button { margin-top: 4px; }
+.casino-loan-panel { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 18px; margin-bottom: 18px; padding: 16px 18px; border: 1px solid #e6e9e3; border-radius: 12px; background: #f7f9f6; }
+.casino-loan-panel h2 { margin: 4px 0; font-family: Manrope,sans-serif; font-size: 17px; }
+.casino-loan-panel p { margin: 0; color: #788078; font-size: 9px; }
+.casino-loan-debt, .casino-loan-action { display: grid; gap: 5px; }
+.casino-loan-debt span { color: #828a83; font-size: 8px; font-weight: 700; letter-spacing: .8px; }
+.casino-loan-debt b { color: #315d48; font-family: Manrope,sans-serif; font-size: 16px; }
+.casino-loan-action { justify-items: end; }
+.casino-loan-action small { color: #788078; font-size: 8px; text-align: right; }
 .casino-game-nav { display: flex; gap: 8px; margin-bottom: 13px; overflow-x: auto; }
 .casino-game-tab { min-width: 115px; display: flex; align-items: center; gap: 8px; padding: 8px 11px; border: 1px solid #e6e9e3; border-radius: 9px; background: white; color: #657168; font-size: 10px; font-weight: 700; white-space: nowrap; }
 .casino-game-tab .game-emoji { width: 31px; height: 31px; flex: 0 0 31px; border-radius: 8px; font-size: 18px; }
 .casino-game-tab.selected { border-color: #8ca797; background: #f0f5f0; color: var(--green); }
 .casino-game-content { min-height: 310px; padding: 24px; border: 1px solid #e6e9e3; border-radius: 12px; background: white; }
+.casino-coming-soon { min-height: 260px; display: grid; align-content: center; justify-items: center; gap: 9px; text-align: center; }
+.casino-coming-soon .game-emoji { width: 52px; height: 52px; border-radius: 13px; font-size: 28px; }
+.casino-coming-soon h2, .casino-coming-soon p { margin: 0; }
+.casino-coming-soon p { color: #788078; font-size: 10px; }
 .casino-game-title { margin: 0 0 5px; font-family: Manrope,sans-serif; font-size: 23px; letter-spacing: -.7px; }
 .casino-game-title span { color: var(--green); }
 .casino-game-description { margin: 0 0 18px; color: #788078; font-size: 10px; line-height: 1.6; }
@@ -323,8 +335,9 @@ h1, h2, h3, p { margin-top: 0; }
 .new-game-link { margin-top: 12px; padding: 0; border: 0; background: transparent; color: var(--green); font-size: 9px; font-weight: 700; }
 .finished-note { margin-top: 10px; color: var(--green); font-size: 9px; }
 .chess-layout { display: grid; grid-template-columns: minmax(0, 1fr) 250px; gap: 20px; align-items: start; }
-.chess-board, .checkers-board { box-sizing: border-box; width: 100%; max-width: 560px; aspect-ratio: 1 / 1; height: auto; margin: 0 auto; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); grid-template-rows: repeat(8, minmax(0, 1fr)); overflow: hidden; border: 7px solid #735b42; border-radius: 9px; box-shadow: 0 8px 20px #26352b17; }
-.chess-square, .checkers-square { position: relative; min-width: 0; display: grid; place-items: center; padding: 0; border: 0; }
+.chess-layout { justify-items: center; }
+.chess-board, .checkers-board { box-sizing: border-box; width: min(560px, 100%); max-width: 560px; aspect-ratio: 1 / 1; height: auto; margin: 0; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); grid-template-rows: repeat(8, minmax(0, 1fr)); grid-auto-columns: minmax(0, 1fr); grid-auto-rows: minmax(0, 1fr); overflow: hidden; border: 7px solid #735b42; border-radius: 9px; box-shadow: 0 8px 20px #26352b17; }
+.chess-square, .checkers-square { position: relative; width: 100%; height: 100%; min-width: 0; min-height: 0; aspect-ratio: 1 / 1; display: grid; place-items: center; padding: 0; border: 0; }
 .chess-square.light { background: #f0dfc1; }.chess-square.dark { background: #789173; }
 .chess-square.selected { box-shadow: inset 0 0 0 4px #d5aa4a; }
 .chess-square.checked-king { background: #d78a78; }
@@ -431,6 +444,9 @@ h1, h2, h3, p { margin-top: 0; }
   .balance-card { min-width: 115px; padding: 10px; }
   .balance-card b { font-size: 16px; }
   .balance-card span, .balance-card small { font-size: 7px; }
+  .casino-loan-panel { grid-template-columns: 1fr; gap: 11px; padding: 14px; }
+  .casino-loan-action { justify-items: start; }
+  .casino-loan-action small { text-align: left; }
   .casino-game-nav { margin-right: -17px; padding-bottom: 4px; }
   .casino-game-tab { min-width: 102px; padding: 7px; font-size: 9px; }
   .casino-game-content { padding: 17px 13px; }

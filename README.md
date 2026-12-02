@@ -20,6 +20,12 @@ Build the production site with `npm run build`.
    ```json
    {
      "rules": {
+       "players": {
+         "$uid": {
+           ".read": "auth != null && auth.uid === $uid",
+           ".write": "auth != null && auth.uid === $uid"
+         }
+       },
        "rooms": {
          "$roomId": {
            ".read": "auth != null",
@@ -49,7 +55,7 @@ Build the production site with `npm run build`.
    }
    ```
 
-   Click **Publish**. These rules require sign-in, allow only the room host to update the game state, and let signed-in guests submit their own join requests and moves.
+   Click **Publish**. These rules let each signed-in player read and update their own casino balance, require sign-in for online rooms, allow only the room host to update the game state, and let signed-in guests submit their own join requests and moves.
 4. Copy `.env.example` to `.env`. Fill in these values from your Firebase web app config and Realtime Database:
 
    ```env
@@ -79,8 +85,8 @@ Build the production site with `npm run build`.
 - **Chess:** local two-player chess with legal moves, check, checkmate, and queen promotion.
 - **Checkers:** local two-player checkers with mandatory captures, chain jumps, and kings.
 - **Pool:** a local two-player 8-ball game with mouse and touch aiming.
-- **Casino lounge:** Blackjack, single-zero Roulette, Slots, Punto Banco Baccarat, and Pass Line Craps are available after email sign-in. Games use a shared virtual-chip balance local to the current session.
-- **Bank loans:** when the balance drops below the minimum 10-chip bet, borrow 1,000 chips. Loans can be repeated; winnings pay down outstanding loan debt before adding profit to the balance.
-- Poker Night and Solitaire are planned additions.
+- **Casino lounge:** Blackjack, single-zero Roulette, Slots, Punto Banco Baccarat, and Pass Line Craps are available after email sign-in. Winning profits are doubled, and your virtual-chip balance and loan debt are saved to your Firebase account.
+- **Bank loans:** claim 1,000 chips from the casino lounge at any time outside an active Blackjack or Craps round. Loans can be repeated; winnings pay down outstanding loan debt before adding profit to the balance.
+- **Poker Night** is listed in the casino game selector as coming soon; Solitaire is also planned.
 
 Online rooms use Firebase Realtime Database and anonymous guest accounts. Invite links grant access to that room; do not put sensitive data in game messages. Firebase's no-cost plan has usage limits, and providers can change free-tier terms.
