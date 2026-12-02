@@ -184,6 +184,20 @@ h1, h2, h3, p { margin-top: 0; }
 .casino-loan-debt b { color: #315d48; font-family: Manrope,sans-serif; font-size: 16px; }
 .casino-loan-action { justify-items: end; }
 .casino-loan-action small { color: #788078; font-size: 8px; text-align: right; }
+.casino-picker { padding: 27px 0 8px; }
+.casino-picker > .eyebrow { color: var(--green); }
+.casino-picker h2 { margin: 8px 0 5px; font-family: Manrope,sans-serif; font-size: 23px; letter-spacing: -.6px; }
+.casino-picker > p { margin: 0 0 18px; color: #788078; font-size: 10px; }
+.casino-picker-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.casino-picker-card { min-width: 0; display: flex; align-items: center; gap: 11px; padding: 13px; border: 1px solid #e6e9e3; border-radius: 10px; background: white; color: var(--ink); text-align: left; }
+.casino-picker-card:hover { border-color: #8ca797; background: #f7faf7; }
+.casino-picker-card > .game-emoji { width: 40px; height: 40px; flex: 0 0 40px; border-radius: 10px; font-size: 22px; }
+.casino-picker-copy { min-width: 0; display: grid; gap: 4px; }
+.casino-picker-copy b { font-size: 11px; }
+.casino-picker-copy small { overflow: hidden; color: #788078; font-size: 8px; line-height: 1.5; text-overflow: ellipsis; }
+.casino-picker-status { display: flex; align-items: center; gap: 2px; margin-left: auto; color: var(--green); font-size: 9px; font-weight: 700; white-space: nowrap; }
+.casino-picker-status svg { flex: 0 0 auto; }
+.casino-change-game { margin: 8px 0 10px; }
 .casino-game-nav { display: flex; gap: 8px; margin-bottom: 13px; overflow-x: auto; }
 .casino-game-tab { min-width: 115px; display: flex; align-items: center; gap: 8px; padding: 8px 11px; border: 1px solid #e6e9e3; border-radius: 9px; background: white; color: #657168; font-size: 10px; font-weight: 700; white-space: nowrap; }
 .casino-game-tab .game-emoji { width: 31px; height: 31px; flex: 0 0 31px; border-radius: 8px; font-size: 18px; }
@@ -447,6 +461,8 @@ h1, h2, h3, p { margin-top: 0; }
   .casino-loan-panel { grid-template-columns: 1fr; gap: 11px; padding: 14px; }
   .casino-loan-action { justify-items: start; }
   .casino-loan-action small { text-align: left; }
+  .casino-picker-grid { grid-template-columns: 1fr; }
+  .casino-picker-card { padding: 10px; }
   .casino-game-nav { margin-right: -17px; padding-bottom: 4px; }
   .casino-game-tab { min-width: 102px; padding: 7px; font-size: 9px; }
   .casino-game-content { padding: 17px 13px; }

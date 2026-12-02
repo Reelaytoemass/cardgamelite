@@ -85,7 +85,7 @@ Build the production site with `npm run build`.
 - **Chess:** local two-player chess with legal moves, check, checkmate, and queen promotion.
 - **Checkers:** local two-player checkers with mandatory captures, chain jumps, and kings.
 - **Pool:** a local two-player 8-ball game with mouse and touch aiming.
-- **Casino lounge:** Blackjack, single-zero Roulette, Slots, Punto Banco Baccarat, and Pass Line Craps are available after email sign-in. Winning profits are doubled, and your virtual-chip balance and loan debt are saved to your Firebase account.
+- **Casino lounge:** Choose Blackjack, single-zero Roulette, Slots, Punto Banco Baccarat, or Pass Line Craps after email sign-in; you can switch games from the lounge. Winning profits are doubled, and your virtual-chip balance and loan debt are saved to your Firebase account.
 - **Bank loans:** claim 1,000 chips from the casino lounge at any time outside an active Blackjack or Craps round. Loans can be repeated; winnings pay down outstanding loan debt before adding profit to the balance.
 - **Poker Night** is listed in the casino game selector as coming soon; Solitaire is also planned.
 

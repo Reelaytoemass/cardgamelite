@@ -166,7 +166,7 @@ const state = {
   roomStatus: '',
   onlinePeers: {},
   yahtzee: null,
-  casinoGame: 'blackjack',
+  casinoGame: null,
   casinoBalance: 1000,
   casinoDebt: 0,
   casinoBalanceReady: false,
@@ -270,13 +270,12 @@ function renderCasino() {
   if (!state.casinoBalanceReady) {
     return `<section class="casino-play"><div class="casino-play-heading"><div><div class="eyebrow">THE CASINO LOUNGE</div><h1>Casino <span>lounge</span></h1><p>Classic casino games, just for fun with virtual chips.</p></div><div class="balance-card"><span>YOUR PLAY CHIPS</span><b>Loading…</b><small>Retrieving your saved balance.</small></div></div></section>`;
   }
-  const selectedGame = casinoGames.find((game) => game.id === state.casinoGame) ?? casinoGames[0];
   const loanUnavailable = hasCasinoRoundInProgress();
+  const selectedGame = casinoGames.find((game) => game.id === state.casinoGame);
   return `<section class="casino-play">
     <div class="casino-play-heading"><div><button class="back-link" data-page="home">← Back to the table</button><div class="eyebrow">THE CASINO LOUNGE</div><h1>Casino <span>lounge</span></h1><p>Classic casino games, just for fun with virtual chips.</p></div><div class="balance-card"><span>YOUR PLAY CHIPS</span><b>🪙 ${state.casinoBalance.toLocaleString()}</b><small>${state.casinoDebt ? `Bank loan owed: 🪙 ${state.casinoDebt.toLocaleString()}` : 'Just for fun — no real money'}</small></div></div>
     <div class="casino-loan-panel"><div><div class="eyebrow">BANK LOAN</div><h2>Need more chips?</h2><p>Claim 1,000 chips now. Loan debt is repaid from future winnings.</p></div><div class="casino-loan-debt"><span>OUTSTANDING DEBT</span><b>🪙 ${state.casinoDebt.toLocaleString()}</b></div><div class="casino-loan-action"><button class="button button-outline" data-action="borrow-loan" ${loanUnavailable ? 'disabled' : ''}>Claim 🪙 1,000 loan</button>${loanUnavailable ? '<small>Finish your current round before claiming a loan.</small>' : ''}</div></div>
-    <nav class="casino-game-nav" aria-label="Casino games">${casinoGames.map((game) => `<button class="casino-game-tab ${state.casinoGame === game.id ? 'selected' : ''}" data-action="select-casino-game" data-game="${game.id}" aria-pressed="${state.casinoGame === game.id}"><span class="game-emoji ${game.color}">${game.icon}</span><span>${game.title}${game.status === 'Coming soon' ? ' · Soon' : ''}</span></button>`).join('')}</nav>
-    <div class="casino-game-content">${renderCasinoGame(selectedGame)}</div>
+    ${selectedGame ? `<button class="back-link casino-change-game" data-action="choose-casino-game">← Choose a different game</button><nav class="casino-game-nav" aria-label="Casino games">${casinoGames.map((game) => `<button class="casino-game-tab ${state.casinoGame === game.id ? 'selected' : ''}" data-action="select-casino-game" data-game="${game.id}" aria-pressed="${state.casinoGame === game.id}"><span class="game-emoji ${game.color}">${game.icon}</span><span>${game.title}${game.status === 'Coming soon' ? ' · Soon' : ''}</span></button>`).join('')}</nav><div class="casino-game-content">${renderCasinoGame(selectedGame)}</div>` : `<div class="casino-picker"><div class="eyebrow">PICK YOUR GAME</div><h2>What would you like to play?</h2><p>Choose a table to get started. You can switch games any time.</p><div class="casino-picker-grid">${casinoGames.map((game) => `<button class="casino-picker-card" data-action="select-casino-game" data-game="${game.id}"><span class="game-emoji ${game.color}">${game.icon}</span><span class="casino-picker-copy"><b>${game.title}</b><small>${game.status === 'Coming soon' ? 'Coming soon' : game.description}</small></span><span class="casino-picker-status">${game.status === 'Coming soon' ? 'Soon' : 'Play'} ${icon('chevron', 16)}</span></button>`).join('')}</div></div>`}
     <div class="casino-disclaimer">${icon('lock', 15)} Winning profits are doubled. This is a just-for-fun game; chips have no cash value and cannot be purchased or redeemed.</div>
   </section>`;
 }
@@ -792,7 +791,7 @@ function renderYahtzee() {
 }
 
 function gameCard(game, compact = false) {
-  const action = game.id === 'blackjack' ? 'data-page="casino"' : `data-action="start-game" data-game="${game.id}"`;
+  const action = game.gated ? 'data-page="casino"' : `data-action="start-game" data-game="${game.id}"`;
   return `<article class="game-card ${compact ? 'compact-card' : ''}"><button class="game-card-hit" ${action} aria-label="${game.status === 'Coming soon' ? 'Learn about' : 'Play'} ${game.title}"><span class="game-emoji ${game.color}">${game.icon}</span><span class="game-card-meta">${game.category} <span>·</span> ${game.time}</span><h3>${game.title}</h3><p>${game.description}</p><span class="game-card-bottom"><span>${game.status === 'Play now' ? icon('play', 14) : game.gated ? icon('lock', 14) : icon('users', 14)} ${game.status}</span>${icon('chevron', 17)}</span></button></article>`;
 }
 
@@ -1219,6 +1218,7 @@ function onAction(button) {
   if (action === 'copy-invite') return copyRoomInvite();
   if (action === 'leave-room') return leaveTycoonRoom();
   if (action === 'select-casino-game') state.casinoGame = button.dataset.game;
+  if (action === 'choose-casino-game') state.casinoGame = null;
   if (action === 'casino-bet-down') changeCasinoBet(-10);
   if (action === 'casino-bet-up') changeCasinoBet(10);
   if (action === 'roulette-type') state.roulette.betType = button.dataset.type;
