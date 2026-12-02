@@ -50,6 +50,20 @@ Build the production site with `npm run build`.
              }
            }
          }
+       },
+       "pokerPrivate": {
+           "$roomId": {
+             "hostState": {
+               ".read": "auth != null && auth.uid === root.child('rooms').child($roomId).child('game').child('hostUid').val()",
+               ".write": "auth != null && auth.uid === root.child('rooms').child($roomId).child('game').child('hostUid').val()"
+             },
+             "hands": {
+               "$uid": {
+                 ".read": "auth != null && (auth.uid === $uid || auth.uid === root.child('rooms').child($roomId).child('game').child('hostUid').val())",
+                 ".write": "auth != null && auth.uid === root.child('rooms').child($roomId).child('game').child('hostUid').val()"
+             }
+           }
+         }
        }
      }
    }
@@ -87,6 +101,6 @@ Build the production site with `npm run build`.
 - **Pool:** a local two-player 8-ball game with mouse and touch aiming.
 - **Casino lounge:** Choose Blackjack, single-zero Roulette, Slots, Punto Banco Baccarat, or Pass Line Craps after email sign-in; you can switch games from the lounge. Winning profits are doubled, and your virtual-chip balance and loan debt are saved to your Firebase account.
 - **Bank loans:** claim 1,000 chips from the casino lounge at any time outside an active Blackjack or Craps round. Loans can be repeated; winnings pay down outstanding loan debt before adding profit to the balance.
-- **Poker Night** is listed in the casino game selector as coming soon; Solitaire is also planned.
+- **Poker Night:** online Texas Hold’em for up to eight signed-in players. Hosts can invite friends before starting; bots fill empty seats. Each player starts with 1,000 free tournament chips, separate from their casino balance. The host must stay connected while the table is active.
 
 Online rooms use Firebase Realtime Database and anonymous guest accounts. Invite links grant access to that room; do not put sensitive data in game messages. Firebase's no-cost plan has usage limits, and providers can change free-tier terms.

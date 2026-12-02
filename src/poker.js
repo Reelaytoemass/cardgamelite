@@ -43,13 +43,6 @@ export function createPokerHostState() {
 
 export function startPokerHand(game, hostState, random = Math.random) {
   game.players = game.players.filter((player) => player.stack > 0);
-  if (game.players.length < 2) {
-    game.status = 'complete';
-    game.turnId = null;
-    game.message = `${game.players[0]?.name ?? 'The table'} wins the tournament.`;
-    return;
-  }
-
   if (game.status === 'waiting') {
     let botNumber = 1;
     while (game.players.length < POKER_MAX_PLAYERS) {
@@ -68,6 +61,12 @@ export function startPokerHand(game, hostState, random = Math.random) {
       }
       botNumber += 1;
     }
+  }
+  if (game.players.length < 2) {
+    game.status = 'complete';
+    game.turnId = null;
+    game.message = `${game.players[0]?.name ?? 'The table'} wins the tournament.`;
+    return;
   }
 
   const previousDealer = game.players.findIndex((player) => player.id === game.dealerId);

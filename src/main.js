@@ -1545,6 +1545,327 @@ function scheduleTycoonBotTurn() {
   }, 850);
 }
 
+async function createPokerRoom() {
+  if (!realtimeDb || !isFirebaseConfigured) {
+    state.pokerRoomStatus = 'Configure Firebase to create an online poker table.';
+    render();
+    return;
+  }
+  try {
+    const user = await ensureFirebaseUser();
+    if (user.isAnonymous) throw new Error('Sign in to your casino account before creating a poker table.');
+    disconnectPokerRoom();
+    const roomId = crypto.randomUUID();
+    const playerName = state.user?.email?.split('@')[0] || 'Player';
+    const game = createPokerTable(user.uid, playerName);
+    state.pokerRoomId = roomId;
+    state.pokerRoomInviteId = null;
+    state.pokerPlayerId = user.uid;
+    state.pokerRoomHost = true;
+    state.pokerGame = game;
+    state.pokerHostState = createPokerHostState();
+    state.pokerPrivateCards = [];
+    state.pokerRoomStatus = 'Creating your table…';
+    state.notice = '';
+    await set(ref(realtimeDb, `rooms/${roomId}/game`), game);
+    await set(ref(realtimeDb, `pokerPrivate/${roomId}/hostState`), state.pokerHostState);
+    attachPokerHostListeners(roomId);
+    state.pokerRoomStatus = 'Table ready — invite friends before starting.';
+    render();
+  } catch (error) {
+    state.pokerRoomStatus = `Could not create the poker table: ${error.message}`;
+    state.pokerGame = null;
+    state.pokerRoomId = null;
+    state.pokerRoomHost = false;
+    state.notice = state.pokerRoomStatus;
+    render();
+  }
+}
+
+async function joinPokerRoom(roomId, name) {
+  if (!realtimeDb || !isFirebaseConfigured || !roomId) {
+    state.pokerRoomStatus = 'This invite needs a configured Firebase project.';
+    render();
+    return;
+  }
+  if (!name) {
+    state.pokerRoomStatus = 'Enter a player name to join.';
+    render();
+    return;
+  }
+  try {
+    const user = await ensureFirebaseUser();
+    if (user.isAnonymous) throw new Error('Sign in to your casino account before joining Poker Night.');
+    disconnectPokerRoom();
+    state.pokerRoomId = roomId;
+    state.pokerPlayerId = user.uid;
+    state.pokerRoomHost = false;
+    state.pokerGame = null;
+    state.pokerHostState = null;
+    state.pokerPrivateCards = [];
+    state.pokerRoomStatus = 'Requesting a seat…';
+
+    listenToPoker(ref(realtimeDb, `rooms/${roomId}/game`), (snapshot) => {
+      if (!snapshot.exists()) {
+        state.pokerRoomStatus = 'Table not found or the host has left.';
+        render();
+        return;
+      }
+      state.pokerGame = snapshot.val();
+      const seated = state.pokerGame.players?.some((player) => player.authUid === user.uid);
+      if (seated) attachPokerPrivateListener(roomId, user.uid);
+      if (state.pokerGame.status === 'closed') state.pokerRoomStatus = 'The host closed this table.';
+      render();
+    });
+
+    listenToPoker(ref(realtimeDb, `rooms/${roomId}/joinResults/${user.uid}`), (snapshot) => {
+      const result = snapshot.val();
+      if (result === 'full') state.pokerRoomStatus = 'This table already has eight players.';
+      else if (result === 'started') state.pokerRoomStatus = 'This game has already started.';
+      else if (result === 'accepted') state.pokerRoomStatus = 'You have a seat at the table.';
+      render();
+    });
+
+    await set(ref(realtimeDb, `rooms/${roomId}/joinRequests/${user.uid}`), {
+      uid: user.uid,
+      playerId: user.uid,
+      name: name.trim().slice(0, 20),
+    });
+    render();
+  } catch (error) {
+    state.pokerRoomStatus = `Could not join this table: ${error.message}`;
+    state.notice = state.pokerRoomStatus;
+    disconnectPokerRoom();
+    render();
+  }
+}
+
+function attachPokerHostListeners(roomId) {
+  listenToPoker(ref(realtimeDb, `rooms/${roomId}/joinRequests`), (snapshot) => {
+    const request = snapshot.val();
+    if (request?.uid === snapshot.key) addPokerGuest(request);
+  }, onChildAdded);
+  listenToPoker(ref(realtimeDb, `rooms/${roomId}/actions`), (snapshot) => {
+    pokerActionQueue = pokerActionQueue
+      .then(() => processPokerRoomAction(snapshot))
+      .catch(showPokerDatabaseError);
+  }, onChildAdded);
+}
+
+function listenToPoker(databaseRef, callback, subscribe = onValue) {
+  const unsubscribe = subscribe(databaseRef, callback, showPokerDatabaseError);
+  pokerUnsubscribers.push(unsubscribe);
+}
+
+async function addPokerGuest(request) {
+  const game = state.pokerGame;
+  if (!game || typeof request.uid !== 'string' || typeof request.name !== 'string') return;
+  const existing = game.players.find((player) => player.authUid === request.uid);
+  if (existing) {
+    await set(ref(realtimeDb, `rooms/${state.pokerRoomId}/joinResults/${request.uid}`), 'accepted')
+      .catch(showPokerDatabaseError);
+    return;
+  }
+  if (game.status !== 'waiting') {
+    await set(ref(realtimeDb, `rooms/${state.pokerRoomId}/joinResults/${request.uid}`), 'started')
+      .catch(showPokerDatabaseError);
+    return;
+  }
+  if (game.players.length >= 8) {
+    await set(ref(realtimeDb, `rooms/${state.pokerRoomId}/joinResults/${request.uid}`), 'full')
+      .catch(showPokerDatabaseError);
+    return;
+  }
+  game.players.push({
+    id: request.playerId,
+    authUid: request.uid,
+    name: request.name.trim().slice(0, 20),
+    kind: 'human',
+    stack: 1000,
+    roundBet: 0,
+    totalBet: 0,
+    folded: false,
+    allIn: false,
+  });
+  state.pokerRoomStatus = `${request.name} joined the table.`;
+  await publishPokerSnapshot();
+  await set(ref(realtimeDb, `rooms/${state.pokerRoomId}/joinResults/${request.uid}`), 'accepted')
+    .catch(showPokerDatabaseError);
+  render();
+}
+
+function attachPokerPrivateListener(roomId, uid) {
+  const key = `${roomId}:${uid}`;
+  if (pokerPrivateListenerKey === key) return;
+  pokerPrivateListenerKey = key;
+  listenToPoker(ref(realtimeDb, `pokerPrivate/${roomId}/hands/${uid}`), (snapshot) => {
+    state.pokerPrivateCards = snapshot.val() ?? [];
+    render();
+  });
+}
+
+async function startPokerTable() {
+  if (!state.pokerRoomHost || !state.pokerGame || !state.pokerHostState) return;
+  if (!['waiting', 'between-hands'].includes(state.pokerGame.status)) return;
+  startPokerHand(state.pokerGame, state.pokerHostState);
+  state.pokerPrivateCards = state.pokerHostState.holes[state.pokerPlayerId] ?? [];
+  await publishPokerSnapshot();
+  schedulePokerBot();
+  render();
+}
+
+async function submitPokerMove(type, amount) {
+  if (!state.pokerGame || !state.pokerRoomId || !firebaseAuth?.currentUser) return;
+  const action = { type, amount };
+  if (state.pokerRoomHost) {
+    const applied = applyPokerAction(state.pokerGame, state.pokerHostState, state.pokerPlayerId, action);
+    if (!applied) {
+      state.pokerRoomStatus = 'That move is not legal at this point in the hand.';
+      render();
+      return;
+    }
+    state.pokerPrivateCards = state.pokerHostState.holes[state.pokerPlayerId] ?? [];
+    await publishPokerSnapshot();
+    schedulePokerBot();
+    render();
+    return;
+  }
+  try {
+    await push(ref(realtimeDb, `rooms/${state.pokerRoomId}/actions`), {
+      uid: firebaseAuth.currentUser.uid,
+      playerId: state.pokerPlayerId,
+      action: 'poker-move',
+      moveType: type,
+      amount: amount ?? null,
+    });
+  } catch (error) {
+    showPokerDatabaseError(error);
+  }
+}
+
+async function processPokerRoomAction(snapshot) {
+  const payload = snapshot.val();
+  if (!payload) return;
+  const game = state.pokerGame;
+  const player = game?.players.find((candidate) => candidate.id === payload.playerId);
+  if (payload.action === 'poker-leave') {
+    if (player?.kind === 'human' && player.authUid === payload.uid) {
+      if (game.status === 'waiting') game.players = game.players.filter((candidate) => candidate.id !== player.id);
+      else {
+        player.kind = 'bot';
+        player.name = `Dealer Bot ${game.players.indexOf(player) + 1}`;
+        delete player.authUid;
+      }
+      await publishPokerSnapshot();
+      schedulePokerBot();
+    }
+  } else if (payload.action === 'poker-move' && player?.kind === 'human'
+    && player.authUid === payload.uid
+    && applyPokerAction(game, state.pokerHostState, player.id, { type: payload.moveType, amount: payload.amount })) {
+    await publishPokerSnapshot();
+    schedulePokerBot();
+  }
+  await remove(snapshot.ref);
+  render();
+}
+
+async function publishPokerSnapshot() {
+  if (!state.pokerRoomHost || !state.pokerGame || !state.pokerHostState || !state.pokerRoomId) return;
+  const roomId = state.pokerRoomId;
+  const game = structuredClone(state.pokerGame);
+  const hostState = structuredClone(state.pokerHostState);
+  pokerWriteQueue = pokerWriteQueue
+    .then(async () => {
+      await set(ref(realtimeDb, `pokerPrivate/${roomId}/hostState`), hostState);
+      const privateWrites = game.players
+        .filter((player) => player.kind === 'human' && player.authUid)
+        .map((player) => set(ref(realtimeDb, `pokerPrivate/${roomId}/hands/${player.authUid}`), hostState.holes[player.id] ?? []));
+      await Promise.all(privateWrites);
+      await set(ref(realtimeDb, `rooms/${roomId}/game`), game);
+    })
+    .catch(showPokerDatabaseError);
+  return pokerWriteQueue;
+}
+
+function schedulePokerBot() {
+  window.clearTimeout(pokerBotTimer);
+  if (!state.pokerRoomHost || state.pokerGame?.status !== 'playing') return;
+  const current = state.pokerGame.players.find((player) => player.id === state.pokerGame.turnId);
+  if (current?.kind !== 'bot') return;
+  pokerBotTimer = window.setTimeout(async () => {
+    const action = choosePokerBotAction(state.pokerGame, state.pokerHostState);
+    if (action && applyPokerAction(state.pokerGame, state.pokerHostState, current.id, action)) {
+      await publishPokerSnapshot();
+      schedulePokerBot();
+      render();
+    }
+  }, 850);
+}
+
+function showPokerDatabaseError(error) {
+  state.pokerRoomStatus = `Firebase poker error: ${error.message}`;
+  state.notice = state.pokerRoomStatus;
+  render();
+}
+
+function pokerInviteUrl(roomId) {
+  const url = new URL(window.location.href);
+  url.search = '';
+  url.searchParams.set('pokerRoom', roomId);
+  return url.toString();
+}
+
+async function copyPokerInvite() {
+  if (!state.pokerRoomId) return;
+  try {
+    await navigator.clipboard.writeText(pokerInviteUrl(state.pokerRoomId));
+    state.notice = 'Poker invite link copied. Send it to your friends!';
+  } catch {
+    state.notice = `Copy this poker invite link: ${pokerInviteUrl(state.pokerRoomId)}`;
+  }
+  render();
+}
+
+async function leavePokerRoom() {
+  window.clearTimeout(pokerBotTimer);
+  if (state.pokerRoomHost && state.pokerGame) {
+    state.pokerGame.status = 'closed';
+    state.pokerGame.turnId = null;
+    state.pokerGame.message = 'The host closed this poker table.';
+    await publishPokerSnapshot();
+  } else if (state.pokerRoomId && firebaseAuth?.currentUser) {
+    try {
+      await push(ref(realtimeDb, `rooms/${state.pokerRoomId}/actions`), {
+        uid: firebaseAuth.currentUser.uid,
+        playerId: state.pokerPlayerId,
+        action: 'poker-leave',
+      });
+    } catch (error) {
+      showPokerDatabaseError(error);
+    }
+  }
+  disconnectPokerRoom();
+  state.pokerGame = null;
+  state.pokerHostState = null;
+  state.pokerPrivateCards = [];
+  state.pokerRoomId = null;
+  state.pokerRoomInviteId = null;
+  state.pokerPlayerId = null;
+  state.pokerRoomHost = false;
+  state.pokerRoomStatus = '';
+  const url = new URL(window.location.href);
+  url.searchParams.delete('pokerRoom');
+  window.history.replaceState({}, '', url);
+  render();
+}
+
+function disconnectPokerRoom() {
+  window.clearTimeout(pokerBotTimer);
+  pokerUnsubscribers.forEach((unsubscribe) => unsubscribe());
+  pokerUnsubscribers = [];
+  pokerPrivateListenerKey = null;
+}
+
 async function createTycoonRoom() {
   if (!realtimeDb || !isFirebaseConfigured) {
     state.notice = 'Configure Firebase in .env to create an online room.';
@@ -1902,6 +2223,17 @@ if (invitedRoomId) {
     state.roomInviteId = invitedRoomId;
   } else {
     state.notice = 'That room invite link is invalid.';
+  }
+}
+
+const pokerRoomInviteId = new URLSearchParams(window.location.search).get('pokerRoom');
+if (pokerRoomInviteId) {
+  if (/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(pokerRoomInviteId)) {
+    state.page = 'casino';
+    state.casinoGame = 'poker';
+    state.pokerRoomInviteId = pokerRoomInviteId;
+  } else {
+    state.notice = 'That Poker Night invite link is invalid.';
   }
 }
 
