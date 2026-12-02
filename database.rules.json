@@ -1,0 +1,49 @@
+{
+  "rules": {
+    "players": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid"
+      }
+    },
+    "rooms": {
+      "$roomId": {
+        ".read": "auth != null",
+        "game": {
+          ".write": "auth != null && ((!data.exists() && newData.child('hostUid').val() === auth.uid) || data.child('hostUid').val() === auth.uid)"
+        },
+        "joinRequests": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid",
+            ".validate": "newData.hasChildren(['uid', 'playerId', 'name']) && newData.child('uid').val() === auth.uid"
+          }
+        },
+        "joinResults": {
+          "$uid": {
+            ".write": "auth != null && root.child('rooms').child($roomId).child('game').child('hostUid').val() === auth.uid"
+          }
+        },
+        "actions": {
+          "$actionId": {
+            ".write": "auth != null && ((!data.exists() && newData.child('uid').val() === auth.uid) || (!newData.exists() && root.child('rooms').child($roomId).child('game').child('hostUid').val() === auth.uid))",
+            ".validate": "newData.hasChildren(['uid', 'playerId', 'action']) && newData.child('uid').val() === auth.uid"
+          }
+        }
+      }
+    },
+    "pokerPrivate": {
+      "$roomId": {
+        "hostState": {
+          ".read": "auth != null && auth.uid === root.child('rooms').child($roomId).child('game').child('hostUid').val()",
+          ".write": "auth != null && auth.uid === root.child('rooms').child($roomId).child('game').child('hostUid').val()"
+        },
+        "hands": {
+          "$uid": {
+            ".read": "auth != null && (auth.uid === $uid || auth.uid === root.child('rooms').child($roomId).child('game').child('hostUid').val())",
+            ".write": "auth != null && auth.uid === root.child('rooms').child($roomId).child('game').child('hostUid').val()"
+          }
+        }
+      }
+    }
+  }
+}

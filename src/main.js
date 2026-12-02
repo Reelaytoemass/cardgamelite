@@ -1584,7 +1584,7 @@ async function createPokerRoom() {
     state.pokerRoomStatus = 'Table ready — invite friends before starting.';
     render();
   } catch (error) {
-    state.pokerRoomStatus = `Could not create the poker table: ${error.message}`;
+    state.pokerRoomStatus = `Could not create the poker table: ${pokerErrorMessage(error)}`;
     state.pokerGame = null;
     state.pokerRoomId = null;
     state.pokerRoomHost = false;
@@ -1644,7 +1644,7 @@ async function joinPokerRoom(roomId, name) {
     });
     render();
   } catch (error) {
-    state.pokerRoomStatus = `Could not join this table: ${error.message}`;
+    state.pokerRoomStatus = `Could not join this table: ${pokerErrorMessage(error)}`;
     state.notice = state.pokerRoomStatus;
     disconnectPokerRoom();
     render();
@@ -1815,9 +1815,17 @@ function schedulePokerBot() {
 }
 
 function showPokerDatabaseError(error) {
-  state.pokerRoomStatus = `Firebase poker error: ${error.message}`;
+  state.pokerRoomStatus = `Firebase poker error: ${pokerErrorMessage(error)}`;
   state.notice = state.pokerRoomStatus;
   render();
+}
+
+function pokerErrorMessage(error) {
+  const message = error?.message ?? String(error);
+  if (/PERMISSION_DENIED|Permission denied/i.test(message)) {
+    return 'Permission denied. Sign in and deploy the Firebase Realtime Database rules with `firebase deploy --only database`.';
+  }
+  return message;
 }
 
 function pokerInviteUrl(roomId) {

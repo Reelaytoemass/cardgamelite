@@ -15,61 +15,7 @@ Build the production site with `npm run build`.
 
 1. Create a Firebase project in the [Firebase Console](https://console.firebase.google.com/). Add a **Web app** to the project and copy its web configuration.
 2. In **Build → Authentication → Sign-in method**, enable **Email/Password** and **Anonymous**. Email/Password is for casino accounts; anonymous accounts let board-game guests join without an email.
-3. In **Build → Realtime Database**, create a database and select a location. Open the **Rules** tab and replace the rules with:
-
-   ```json
-   {
-     "rules": {
-       "players": {
-         "$uid": {
-           ".read": "auth != null && auth.uid === $uid",
-           ".write": "auth != null && auth.uid === $uid"
-         }
-       },
-       "rooms": {
-         "$roomId": {
-           ".read": "auth != null",
-           "game": {
-             ".write": "auth != null && ((!data.exists() && newData.child('hostUid').val() === auth.uid) || data.child('hostUid').val() === auth.uid)"
-           },
-           "joinRequests": {
-             "$uid": {
-               ".write": "auth != null && auth.uid === $uid",
-               ".validate": "newData.hasChildren(['uid', 'playerId', 'name']) && newData.child('uid').val() === auth.uid"
-             }
-           },
-           "joinResults": {
-             "$uid": {
-               ".write": "auth != null && root.child('rooms').child($roomId).child('game').child('hostUid').val() === auth.uid"
-             }
-           },
-           "actions": {
-             "$actionId": {
-               ".write": "auth != null && ((!data.exists() && newData.child('uid').val() === auth.uid) || (!newData.exists() && root.child('rooms').child($roomId).child('game').child('hostUid').val() === auth.uid))",
-               ".validate": "newData.hasChildren(['uid', 'playerId', 'action']) && newData.child('uid').val() === auth.uid"
-             }
-           }
-         }
-       },
-       "pokerPrivate": {
-         "$roomId": {
-           "hostState": {
-             ".read": "auth != null && auth.uid === root.child('rooms').child($roomId).child('game').child('hostUid').val()",
-             ".write": "auth != null && auth.uid === root.child('rooms').child($roomId).child('game').child('hostUid').val()"
-           },
-           "hands": {
-             "$uid": {
-               ".read": "auth != null && (auth.uid === $uid || auth.uid === root.child('rooms').child($roomId).child('game').child('hostUid').val())",
-               ".write": "auth != null && auth.uid === root.child('rooms').child($roomId).child('game').child('hostUid').val()"
-             }
-           }
-         }
-       }
-     }
-   }
-   ```
-
-   Click **Publish**. These rules let each signed-in player read and update their own casino balance, require sign-in for online rooms, allow only the room host to update public game state, and keep poker hole cards readable only by the player and host. Signed-in guests can submit their own join requests and moves.
+3. In **Build → Realtime Database**, create a database and select a location. The included `database.rules.json` contains the rules needed for online rooms, casino balances, and private poker hands; deploy them in step 6 after selecting your Firebase project.
 4. Copy `.env.example` to `.env`. Fill in these values from your Firebase web app config and Realtime Database:
 
    ```env
@@ -86,7 +32,7 @@ Build the production site with `npm run build`.
 
    ```sh
    npm run build
-   firebase deploy --only hosting
+   firebase deploy --only hosting,database
    ```
 
    The included `firebase.json` publishes Vite's `dist` build. After deployment, add the Hosting domain shown in the CLI output to **Authentication → Settings → Authorized domains**. For later updates, rebuild and deploy again.
