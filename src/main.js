@@ -170,6 +170,7 @@ const state = {
   casinoBalance: 1000,
   casinoDebt: 0,
   casinoBalanceReady: false,
+  casinoBalanceError: '',
   blackjack: { bet: 50, roundBet: 0, player: [], dealer: [], active: false, message: 'Place your bet and deal a hand.', roundOver: true },
   roulette: { bet: 50, betType: 'number', number: 7, outcome: null, message: 'Choose your bet, then spin the wheel.' },
   slots: { bet: 50, reels: ['❔', '❔', '❔'], message: 'Place your bet and spin.' },
@@ -268,7 +269,7 @@ function renderAuthGate() {
 
 function renderCasino() {
   if (!state.casinoBalanceReady) {
-    return `<section class="casino-play"><div class="casino-play-heading"><div><div class="eyebrow">THE CASINO LOUNGE</div><h1>Casino <span>lounge</span></h1><p>Classic casino games, just for fun with virtual chips.</p></div><div class="balance-card"><span>YOUR PLAY CHIPS</span><b>Loading…</b><small>Retrieving your saved balance.</small></div></div></section>`;
+    return `<section class="casino-play"><div class="casino-play-heading"><div><div class="eyebrow">THE CASINO LOUNGE</div><h1>Casino <span>lounge</span></h1><p>Classic casino games, just for fun with virtual chips.</p></div><div class="balance-card"><span>YOUR PLAY CHIPS</span><b>${state.casinoBalanceError ? 'Unavailable' : 'Loading…'}</b><small>${state.casinoBalanceError ? 'Your saved balance has not been changed.' : 'Retrieving your saved balance.'}</small></div></div>${state.casinoBalanceError ? `<div class="config-notice" role="alert"><b>Could not load your casino balance</b><span>${escapeHtml(state.casinoBalanceError)}</span><button class="button button-outline" data-action="retry-casino-balance">Retry</button></div>` : ''}</section>`;
   }
   const loanUnavailable = hasCasinoRoundInProgress();
   const selectedGame = casinoGames.find((game) => game.id === state.casinoGame);
@@ -1218,6 +1219,7 @@ function onAction(button) {
   if (action === 'create-room') return createTycoonRoom();
   if (action === 'copy-invite') return copyRoomInvite();
   if (action === 'leave-room') return leaveTycoonRoom();
+  if (action === 'retry-casino-balance') return loadCasinoBalance(state.user);
   if (action === 'select-casino-game') state.casinoGame = button.dataset.game;
   if (action === 'choose-casino-game') state.casinoGame = null;
   if (action === 'casino-bet-down') changeCasinoBet(-10);
@@ -1756,32 +1758,59 @@ function scoreCategory(category) {
   game.message = game.finished ? 'All done — what a game!' : 'Category scored. Roll for your next turn!';
 }
 
-if (firebaseAuth) {
-  onAuthStateChanged(firebaseAuth, async (user) => {
-    state.user = user;
-    casinoBalanceUid = user && !user.isAnonymous ? user.uid : null;
-    state.casinoBalanceReady = false;
-    if (casinoBalanceUid && realtimeDb) {
-      try {
-        const snapshot = await get(ref(realtimeDb, `players/${casinoBalanceUid}/casinoProgress`));
-        if (casinoBalanceUid !== user.uid) return;
-        const progress = snapshot.val();
-        if (progress && Number.isFinite(progress.balance) && progress.balance >= 0
-          && Number.isFinite(progress.debt) && progress.debt >= 0) {
-          state.casinoBalance = progress.balance;
-          state.casinoDebt = progress.debt;
-        } else {
-          state.casinoBalance = 1000;
-          state.casinoDebt = 0;
-        }
-        state.casinoBalanceReady = true;
-      } catch (error) {
-        if (casinoBalanceUid === user.uid) {
-          state.notice = `Could not load your casino balance: ${error.message}`;
-        }
-      }
-    }
+let casinoBalanceRequestId = 0;
+
+async function loadCasinoBalance(user) {
+  const requestId = ++casinoBalanceRequestId;
+  casinoBalanceUid = user && !user.isAnonymous ? user.uid : null;
+  state.casinoBalanceReady = false;
+  state.casinoBalanceError = '';
+
+  if (!casinoBalanceUid) {
     render();
+    return;
+  }
+  if (!realtimeDb) {
+    state.casinoBalanceError = 'The casino database is not configured.';
+    render();
+    return;
+  }
+
+  const uid = casinoBalanceUid;
+  render();
+  let timeoutId;
+  try {
+    const snapshot = await Promise.race([
+      get(ref(realtimeDb, `players/${uid}/casinoProgress`)),
+      new Promise((_, reject) => {
+        timeoutId = window.setTimeout(() => reject(new Error('The request timed out. Check your connection and try again.')), 15000);
+      }),
+    ]);
+    if (requestId !== casinoBalanceRequestId) return;
+
+    const progress = snapshot.val();
+    if (progress && Number.isFinite(progress.balance) && progress.balance >= 0
+      && Number.isFinite(progress.debt) && progress.debt >= 0) {
+      state.casinoBalance = progress.balance;
+      state.casinoDebt = progress.debt;
+    } else {
+      state.casinoBalance = 1000;
+      state.casinoDebt = 0;
+    }
+    state.casinoBalanceReady = true;
+  } catch (error) {
+    if (requestId !== casinoBalanceRequestId) return;
+    state.casinoBalanceError = error?.message ?? String(error);
+  } finally {
+    window.clearTimeout(timeoutId);
+  }
+  if (requestId === casinoBalanceRequestId) render();
+}
+
+if (firebaseAuth) {
+  onAuthStateChanged(firebaseAuth, (user) => {
+    state.user = user;
+    loadCasinoBalance(user);
   });
 }
 
