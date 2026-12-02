@@ -189,7 +189,10 @@ export function choosePokerBotAction(game, hostState, random = Math.random) {
     return { type: 'check' };
   }
   const strength = botHandStrength(hostState.holes[player.id] ?? [], game.community);
-  if (toCall > player.stack * 0.45 && strength < 5) return { type: 'fold' };
+  if (toCall > player.stack * 0.45 && strength < 5) {
+    const callChance = Math.min(0.8, 0.45 + strength * 0.08);
+    if (random() > callChance) return { type: 'fold' };
+  }
   if (game.canRaise.includes(player.id) && strength >= 7 && player.stack > toCall + game.minRaise && random() < 0.2) {
     return { type: 'raise', amount: Math.min(player.roundBet + player.stack, getPokerMinimumRaise(game)) };
   }

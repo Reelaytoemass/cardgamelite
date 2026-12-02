@@ -5,6 +5,7 @@ import {
   comparePokerHands,
   createPokerHostState,
   createPokerTable,
+  choosePokerBotAction,
   evaluatePokerHand,
   pokerHandName,
   startPokerHand,
@@ -58,6 +59,25 @@ test('starts an eight-seat table with unique private cards and blinds', () => {
   assert.equal(new Set(dealt).size, 16);
   assert.equal(hostState.deck.length, 36);
   assert.equal(game.players.some((player) => player.kind === 'bot'), true);
+});
+
+test('bots sometimes call large all-in bets with weak hands', () => {
+  const game = {
+    players: [{
+      id: 'bot',
+      kind: 'bot',
+      stack: 1000,
+      roundBet: 0,
+    }],
+    turnId: 'bot',
+    currentBet: 1000,
+    community: [],
+    canRaise: [],
+  };
+  const hostState = { holes: { bot: [card(2, '♠'), card(4, '♦')] } };
+
+  assert.deepEqual(choosePokerBotAction(game, hostState, () => 0.4), { type: 'call' });
+  assert.deepEqual(choosePokerBotAction(game, hostState, () => 0.99), { type: 'fold' });
 });
 
 test('calls advance to the flop and folding awards the pot', () => {
