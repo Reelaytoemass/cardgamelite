@@ -24,6 +24,28 @@ test('ranks Texas Hold’em hands and handles the ace-low straight', () => {
   assert.equal(comparePokerHands(quads, wheel) > 0, true);
 });
 
+test('compares 7-card flushes and high cards using only five-card kickers', () => {
+  const firstFlush = evaluatePokerHand([
+    card(14, '♠'), card(11, '♠'), card(9, '♠'), card(7, '♠'), card(5, '♠'),
+    card(3, '♠'), card(2, '♥'),
+  ]);
+  const tiedFlush = evaluatePokerHand([
+    card(14, '♦'), card(11, '♦'), card(9, '♦'), card(7, '♦'), card(5, '♦'),
+    card(4, '♦'), card(2, '♥'),
+  ]);
+  assert.equal(comparePokerHands(firstFlush, tiedFlush), 0);
+
+  const aceHigh = evaluatePokerHand([
+    card(14, '♠'), card(12, '♥'), card(10, '♦'), card(8, '♣'), card(6, '♠'),
+    card(4, '♥'), card(2, '♦'),
+  ]);
+  const sameTopFive = evaluatePokerHand([
+    card(14, '♦'), card(12, '♣'), card(10, '♠'), card(8, '♥'), card(6, '♦'),
+    card(3, '♣'), card(2, '♠'),
+  ]);
+  assert.equal(comparePokerHands(aceHigh, sameTopFive), 0);
+});
+
 test('starts an eight-seat table with unique private cards and blinds', () => {
   const game = createPokerTable('host', 'Host');
   const hostState = createPokerHostState();

@@ -399,20 +399,40 @@ function scoreFive(cards) {
   const counts = new Map();
   ranks.forEach((rank) => counts.set(rank, (counts.get(rank) ?? 0) + 1));
   const groups = [...counts].sort((a, b) => b[1] - a[1] || b[0] - a[0]);
-  const flush = cards.every((card) => card.suit === cards[0].suit);
+  const suitCounts = new Map();
+  cards.forEach((card) => suitCounts.set(card.suit, (suitCounts.get(card.suit) ?? 0) + 1));
+  const flushSuit = [...suitCounts].find(([, count]) => count >= 5)?.[0];
+  const flushRanks = flushSuit
+    ? cards.filter((card) => card.suit === flushSuit).map((card) => card.rank).sort((a, b) => b - a).slice(0, 5)
+    : [];
+  const flush = flushRanks.length === 5;
   const unique = [...new Set(ranks)].sort((a, b) => b - a);
   const straightHigh = unique.length === 5 && unique[0] - unique[4] === 4
     ? unique[0]
     : unique.join(',') === '14,5,4,3,2' ? 5 : 0;
-  if (flush && straightHigh) return [8, straightHigh];
+  const flushStraightHigh = flush
+    ? (() => {
+        const flushUnique = [...new Set(flushRanks)].sort((a, b) => b - a);
+        return flushUnique.length === 5 && flushUnique[0] - flushUnique[4] === 4
+          ? flushUnique[0]
+          : flushUnique.join(',') === '14,5,4,3,2' ? 5 : 0;
+      })()
+    : 0;
+  if (flush && flushStraightHigh) return [8, flushStraightHigh];
   if (groups[0][1] === 4) return [7, groups[0][0], groups[1][0]];
   if (groups[0][1] === 3 && groups[1][1] === 2) return [6, groups[0][0], groups[1][0]];
-  if (flush) return [5, ...ranks];
+  if (flush) return [5, ...flushRanks];
   if (straightHigh) return [4, straightHigh];
-  if (groups[0][1] === 3) return [3, groups[0][0], ...groups.slice(1).map(([rank]) => rank)];
+  if (groups[0][1] === 3) {
+    const kickers = groups.slice(1).map(([rank]) => rank).sort((a, b) => b - a).slice(0, 2);
+    return [3, groups[0][0], ...kickers];
+  }
   if (groups[0][1] === 2 && groups[1][1] === 2) return [2, Math.max(groups[0][0], groups[1][0]), Math.min(groups[0][0], groups[1][0]), groups[2][0]];
-  if (groups[0][1] === 2) return [1, groups[0][0], ...groups.slice(1).map(([rank]) => rank)];
-  return [0, ...ranks];
+  if (groups[0][1] === 2) {
+    const kickers = groups.slice(1).map(([rank]) => rank).sort((a, b) => b - a).slice(0, 3);
+    return [1, groups[0][0], ...kickers];
+  }
+  return [0, ...unique.slice(0, 5)];
 }
 
 function botHandStrength(holeCards, community) {
