@@ -25,6 +25,8 @@ export function createPokerTable(hostUid, hostName) {
     handNumber: 0,
     dealerId: null,
     street: 'waiting',
+    smallBlind: POKER_SMALL_BLIND,
+    bigBlind: POKER_BIG_BLIND,
     community: [],
     pot: 0,
     currentBet: 0,
@@ -86,23 +88,26 @@ export function startPokerHand(game, hostState, random = Math.random) {
   game.community = [];
   game.winners = [];
   game.street = 'preflop';
+  const blindLevel = Math.min(5, Math.floor(game.handNumber / 5));
+  game.smallBlind = POKER_SMALL_BLIND * (2 ** blindLevel);
+  game.bigBlind = POKER_BIG_BLIND * (2 ** blindLevel);
   game.handNumber += 1;
   game.status = 'playing';
   game.currentBet = 0;
-  game.minRaise = POKER_BIG_BLIND;
+  game.minRaise = game.bigBlind;
   game.pending = [];
   game.canRaise = [];
 
   const smallBlindIndex = game.players.length === 2 ? dealerIndex : (dealerIndex + 1) % game.players.length;
   const bigBlindIndex = (smallBlindIndex + 1) % game.players.length;
-  postBlind(game, game.players[smallBlindIndex], POKER_SMALL_BLIND);
-  postBlind(game, game.players[bigBlindIndex], POKER_BIG_BLIND);
+  postBlind(game, game.players[smallBlindIndex], game.smallBlind);
+  postBlind(game, game.players[bigBlindIndex], game.bigBlind);
   game.currentBet = Math.max(...game.players.map((player) => player.roundBet));
   const firstToAct = game.players.length === 2 ? dealerIndex : (bigBlindIndex + 1) % game.players.length;
   game.pending = playersClockwise(game, firstToAct, (player) => !player.folded && !player.allIn);
   game.canRaise = [...game.pending];
   game.pot = totalPot(game);
-  game.message = `${game.players[dealerIndex].name} has the button. Blinds are ${POKER_SMALL_BLIND}/${POKER_BIG_BLIND}.`;
+  game.message = `${game.players[dealerIndex].name} has the button. Blinds are ${game.smallBlind}/${game.bigBlind}.`;
   progressPokerHand(game, hostState);
 }
 
@@ -126,8 +131,17 @@ export function applyPokerAction(game, hostState, playerId, action) {
     removeFromPending(game, playerId);
     game.message = paid === 0 ? `${player.name} checks.` : `${player.name} calls ${paid}.`;
   } else if (action.type === 'raise' || action.type === 'all-in') {
-    if (!canRaise) return false;
     const maxTotal = player.roundBet + player.stack;
+    if (action.type === 'all-in' && maxTotal <= game.currentBet) {
+      payChips(player, player.stack);
+      player.allIn = true;
+      removeFromPending(game, playerId);
+      game.message = `${player.name} calls all-in.`;
+      game.pot = totalPot(game);
+      progressPokerHand(game, hostState);
+      return true;
+    }
+    if (!canRaise) return false;
     const target = action.type === 'all-in' ? maxTotal : Number(action.amount);
     const minimum = game.currentBet === 0 ? POKER_BIG_BLIND : game.currentBet + game.minRaise;
     if (!Number.isInteger(target) || target <= game.currentBet || target > maxTotal
@@ -160,7 +174,7 @@ export function applyPokerAction(game, hostState, playerId, action) {
 }
 
 export function getPokerMinimumRaise(game) {
-  return game.currentBet === 0 ? POKER_BIG_BLIND : game.currentBet + game.minRaise;
+  return game.currentBet === 0 ? game.bigBlind : game.currentBet + game.minRaise;
 }
 
 export function choosePokerBotAction(game, hostState, random = Math.random) {
@@ -304,7 +318,7 @@ function dealNextStreet(game, hostState) {
   }
   game.players.forEach((player) => { player.roundBet = 0; });
   game.currentBet = 0;
-  game.minRaise = POKER_BIG_BLIND;
+  game.minRaise = game.bigBlind;
   game.message = `${game.street[0].toUpperCase()}${game.street.slice(1)} — ${game.pending.length ? 'action is on' : 'dealing the next card'}.`;
 }
 
@@ -340,8 +354,8 @@ function settleShowdown(game, hostState) {
   levels.forEach((level) => {
     const inLayer = contributors.filter((player) => player.totalBet >= level);
     const layerAmount = (level - previousLevel) * inLayer.length;
-    const eligible = inLayer.filter((player) => !player.folded);
-    if (!eligible.length) return;
+    const potEligible = inLayer.filter((player) => !player.folded);
+    const eligible = potEligible.length ? potEligible : game.players.filter((player) => !player.folded);
     const ranked = eligible.map((player) => ({
       player,
       score: evaluatePokerHand([...(hostState.holes[player.id] ?? []), ...game.community]),

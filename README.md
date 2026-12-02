@@ -52,15 +52,15 @@ Build the production site with `npm run build`.
          }
        },
        "pokerPrivate": {
-           "$roomId": {
-             "hostState": {
-               ".read": "auth != null && auth.uid === root.child('rooms').child($roomId).child('game').child('hostUid').val()",
+         "$roomId": {
+           "hostState": {
+             ".read": "auth != null && auth.uid === root.child('rooms').child($roomId).child('game').child('hostUid').val()",
+             ".write": "auth != null && auth.uid === root.child('rooms').child($roomId).child('game').child('hostUid').val()"
+           },
+           "hands": {
+             "$uid": {
+               ".read": "auth != null && (auth.uid === $uid || auth.uid === root.child('rooms').child($roomId).child('game').child('hostUid').val())",
                ".write": "auth != null && auth.uid === root.child('rooms').child($roomId).child('game').child('hostUid').val()"
-             },
-             "hands": {
-               "$uid": {
-                 ".read": "auth != null && (auth.uid === $uid || auth.uid === root.child('rooms').child($roomId).child('game').child('hostUid').val())",
-                 ".write": "auth != null && auth.uid === root.child('rooms').child($roomId).child('game').child('hostUid').val()"
              }
            }
          }
@@ -69,7 +69,7 @@ Build the production site with `npm run build`.
    }
    ```
 
-   Click **Publish**. These rules let each signed-in player read and update their own casino balance, require sign-in for online rooms, allow only the room host to update the game state, and let signed-in guests submit their own join requests and moves.
+   Click **Publish**. These rules let each signed-in player read and update their own casino balance, require sign-in for online rooms, allow only the room host to update public game state, and keep poker hole cards readable only by the player and host. Signed-in guests can submit their own join requests and moves.
 4. Copy `.env.example` to `.env`. Fill in these values from your Firebase web app config and Realtime Database:
 
    ```env

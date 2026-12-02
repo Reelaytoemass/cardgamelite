@@ -285,22 +285,31 @@ function renderAuthGate() {
         <p class="auth-footnote">Signing in is only for access to this section. All games use play money.</p>
       </div>
     </div>
-    <div class="locked-games"><div><div class="eyebrow">INSIDE THE LOUNGE</div><h2>Five games to play, with more on the way.</h2></div><div class="locked-game-list">${casinoGames.map((game) => `<div class="locked-game"><span class="game-emoji ${game.color}">${game.icon}</span><div><b>${game.title}${game.status === 'Coming soon' ? ' · Coming soon' : ''}</b><span>${game.description}</span></div>${icon('lock', 16)}</div>`).join('')}</div></div>
+    <div class="locked-games"><div><div class="eyebrow">INSIDE THE LOUNGE</div><h2>Six games to play, with more on the way.</h2></div><div class="locked-game-list">${casinoGames.map((game) => `<div class="locked-game"><span class="game-emoji ${game.color}">${game.icon}</span><div><b>${game.title}${game.status === 'Coming soon' ? ' · Coming soon' : ''}</b><span>${game.description}</span></div>${icon('lock', 16)}</div>`).join('')}</div></div>
   </section>`;
 }
 
 function renderCasino() {
-  if (!state.casinoBalanceReady) {
-    return `<section class="casino-play"><div class="casino-play-heading"><div><div class="eyebrow">THE CASINO LOUNGE</div><h1>Casino <span>lounge</span></h1><p>Classic casino games, just for fun with virtual chips.</p></div><div class="balance-card"><span>YOUR PLAY CHIPS</span><b>${state.casinoBalanceError ? 'Unavailable' : 'Loading…'}</b><small>${state.casinoBalanceError ? 'Your saved balance has not been changed.' : 'Retrieving your saved balance.'}</small></div></div>${state.casinoBalanceError ? `<div class="config-notice" role="alert"><b>Could not load your casino balance</b><span>${escapeHtml(state.casinoBalanceError)}</span><button class="button button-outline" data-action="retry-casino-balance">Retry</button></div>` : ''}</section>`;
+  const selectedGame = casinoGames.find((game) => game.id === state.casinoGame);
+  const balanceCard = `<div class="balance-card"><span>YOUR PLAY CHIPS</span><b>${state.casinoBalanceReady ? `🪙 ${state.casinoBalance.toLocaleString()}` : state.casinoBalanceError ? 'Unavailable' : 'Loading…'}</b><small>${state.casinoBalanceReady ? (state.casinoDebt ? `Bank loan owed: 🪙 ${state.casinoDebt.toLocaleString()}` : 'Just for fun — no real money') : state.casinoBalanceError ? 'Your saved balance has not changed' : 'Retrieving your saved balance'}</small></div>`;
+  const heading = `<div class="casino-play-heading"><div><button class="back-link" data-page="home">← Back to the table</button><div class="eyebrow">THE CASINO LOUNGE</div><h1>Casino <span>lounge</span></h1><p>Classic casino games, just for fun with virtual chips.</p></div>${balanceCard}</div>`;
+  if (!state.casinoBalanceReady && selectedGame?.id !== 'poker') {
+    const balanceStatus = state.casinoBalanceError
+      ? `<div class="config-notice" role="alert"><b>Could not load your casino balance</b><span>${escapeHtml(state.casinoBalanceError)}</span><button class="button button-outline" data-action="retry-casino-balance">Retry</button></div>`
+      : '<p class="room-wait-message">Retrieving your saved casino balance…</p>';
+    return `<section class="casino-play">${heading}${balanceStatus}${selectedGame ? `<div class="config-notice"><span>Load your casino balance before playing this game.</span><button class="button button-outline" data-action="choose-casino-game">Choose another game</button></div>` : renderCasinoPicker()}</section>`;
   }
   const loanUnavailable = hasCasinoRoundInProgress();
-  const selectedGame = casinoGames.find((game) => game.id === state.casinoGame);
   return `<section class="casino-play">
-    <div class="casino-play-heading"><div><button class="back-link" data-page="home">← Back to the table</button><div class="eyebrow">THE CASINO LOUNGE</div><h1>Casino <span>lounge</span></h1><p>Classic casino games, just for fun with virtual chips.</p></div><div class="balance-card"><span>YOUR PLAY CHIPS</span><b>🪙 ${state.casinoBalance.toLocaleString()}</b><small>${state.casinoDebt ? `Bank loan owed: 🪙 ${state.casinoDebt.toLocaleString()}` : 'Just for fun — no real money'}</small></div></div>
-    <div class="casino-loan-panel"><div><div class="eyebrow">BANK LOAN</div><h2>Need more chips?</h2><p>Claim 1,000 chips now. Loan debt is repaid from future winnings.</p></div><div class="casino-loan-debt"><span>OUTSTANDING DEBT</span><b>🪙 ${state.casinoDebt.toLocaleString()}</b></div><div class="casino-loan-action"><button class="button button-outline" data-action="borrow-loan" ${loanUnavailable ? 'disabled' : ''}>Claim 🪙 1,000 loan</button>${loanUnavailable ? '<small>Finish your current round before claiming a loan.</small>' : ''}</div></div>
-    ${selectedGame ? `<button class="back-link casino-change-game" data-action="choose-casino-game">← Choose a different game</button><nav class="casino-game-nav" aria-label="Casino games">${casinoGames.map((game) => `<button class="casino-game-tab ${state.casinoGame === game.id ? 'selected' : ''}" data-action="select-casino-game" data-game="${game.id}" aria-pressed="${state.casinoGame === game.id}"><span class="game-emoji ${game.color}">${game.icon}</span><span>${game.title}${game.status === 'Coming soon' ? ' · Soon' : ''}</span></button>`).join('')}</nav><div class="casino-game-content">${renderCasinoGame(selectedGame)}</div>` : `<div class="casino-picker"><div class="eyebrow">PICK YOUR GAME</div><h2>What would you like to play?</h2><p>Choose a table to get started. You can switch games any time.</p><div class="casino-picker-grid">${casinoGames.map((game) => `<button class="casino-picker-card" data-action="select-casino-game" data-game="${game.id}"><span class="game-emoji ${game.color}">${game.icon}</span><span class="casino-picker-copy"><b>${game.title}</b><small>${game.status === 'Coming soon' ? 'Coming soon' : game.description}</small></span><span class="casino-picker-status">${game.status === 'Coming soon' ? 'Soon' : 'Play'} ${icon('chevron', 16)}</span></button>`).join('')}</div></div>`}
+    ${heading}
+    ${state.casinoBalanceReady ? `<div class="casino-loan-panel"><div><div class="eyebrow">BANK LOAN</div><h2>Need more chips?</h2><p>Claim 1,000 chips now. Loan debt is repaid from future winnings.</p></div><div class="casino-loan-debt"><span>OUTSTANDING DEBT</span><b>🪙 ${state.casinoDebt.toLocaleString()}</b></div><div class="casino-loan-action"><button class="button button-outline" data-action="borrow-loan" ${loanUnavailable ? 'disabled' : ''}>Claim 🪙 1,000 loan</button>${loanUnavailable ? '<small>Finish your current round before claiming a loan.</small>' : ''}</div></div>` : `<div class="config-notice" role="status">Casino balance is unavailable, but Poker Night uses separate free table chips.</div>`}
+    ${selectedGame ? `<button class="back-link casino-change-game" data-action="choose-casino-game">← Choose a different game</button><nav class="casino-game-nav" aria-label="Casino games">${casinoGames.map((game) => `<button class="casino-game-tab ${state.casinoGame === game.id ? 'selected' : ''}" data-action="select-casino-game" data-game="${game.id}" aria-pressed="${state.casinoGame === game.id}"><span class="game-emoji ${game.color}">${game.icon}</span><span>${game.title}${game.status === 'Coming soon' ? ' · Soon' : ''}</span></button>`).join('')}</nav><div class="casino-game-content">${renderCasinoGame(selectedGame)}</div>` : renderCasinoPicker()}
     <div class="casino-disclaimer">${icon('lock', 15)} Winning profits are doubled. This is a just-for-fun game; chips have no cash value and cannot be purchased or redeemed.</div>
   </section>`;
+}
+
+function renderCasinoPicker() {
+  return `<div class="casino-picker"><div class="eyebrow">PICK YOUR GAME</div><h2>What would you like to play?</h2><p>Choose a table to get started. You can switch games any time.</p><div class="casino-picker-grid">${casinoGames.map((game) => `<button class="casino-picker-card" data-action="select-casino-game" data-game="${game.id}"><span class="game-emoji ${game.color}">${game.icon}</span><span class="casino-picker-copy"><b>${game.title}</b><small>${game.status === 'Coming soon' ? 'Coming soon' : game.description}</small></span><span class="casino-picker-status">${game.status === 'Coming soon' ? 'Soon' : 'Play'} ${icon('chevron', 16)}</span></button>`).join('')}</div></div>`;
 }
 
 function renderCasinoGame(game) {
@@ -382,6 +391,7 @@ function renderPokerNight() {
   const minRaise = getPokerMinimumRaise(game);
   const myTurn = game.status === 'playing' && game.turnId === state.pokerPlayerId;
   const canRaise = myTurn && game.canRaise.includes(state.pokerPlayerId) && maxTotal > game.currentBet;
+  const raiseTarget = Math.min(maxTotal, Math.max(minRaise, game.currentBet + 1));
   const tableCards = (cards) => cards.map((card) => `<span class="poker-card ${card.suit === '♥' || card.suit === '♦' ? 'red-card' : ''}">${cardLabel(card)}</span>`).join('');
   const shownCommunity = tableCards(game.community);
   const ownCards = tableCards(privateCards);
@@ -394,7 +404,7 @@ function renderPokerNight() {
     ? `<div class="poker-lobby"><div class="eyebrow">INVITE FRIENDS</div><h2>Table is open</h2><p>Share the invite and start when your friends have joined. Empty seats fill with bots when the game begins.</p><div class="poker-lobby-actions"><button class="button button-outline" data-action="copy-poker-invite">${icon('users', 15)} Copy invite link</button>${state.pokerRoomHost ? `<button class="button button-primary" data-action="start-poker-table">Start with bots ${icon('arrow', 15)}</button>` : ''}<button class="skip-buy" data-action="leave-poker-room">Leave table</button></div><p class="room-wait-message">${escapeHtml(state.pokerRoomStatus || 'Waiting for players…')}</p></div>`
     : '';
   const actions = myTurn
-    ? `<div class="poker-actions"><button class="button button-outline" data-action="poker-fold">Fold</button><button class="button button-outline" data-action="${toCall ? 'poker-call' : 'poker-check'}">${toCall ? `Call 🪙 ${Math.min(toCall, mine.stack)}` : 'Check'}</button>${canRaise && minRaise <= maxTotal ? `<button class="button button-outline" data-action="poker-raise" data-amount="${minRaise}">Raise to 🪙 ${minRaise}</button>` : ''}${canRaise && maxTotal > game.currentBet ? `<button class="button button-primary" data-action="poker-all-in">All-in · 🪙 ${mine.stack}</button>` : ''}</div>`
+    ? `<div class="poker-actions"><button class="button button-outline" data-action="poker-fold">Fold</button><button class="button button-outline" data-action="${toCall ? 'poker-call' : 'poker-check'}">${toCall ? `Call 🪙 ${Math.min(toCall, mine.stack)}` : 'Check'}</button>${canRaise && minRaise <= maxTotal ? `<label class="poker-raise-field">Raise total to <input id="poker-raise-amount" type="number" min="${minRaise}" max="${maxTotal}" step="1" value="${raiseTarget}"></label><button class="button button-outline" data-action="poker-raise">Raise</button>` : ''}${canRaise && maxTotal > game.currentBet ? `<button class="button button-primary" data-action="poker-all-in">All-in · 🪙 ${mine.stack}</button>` : ''}</div>`
     : game.status === 'playing'
       ? `<p class="room-wait-message">${currentPlayer ? `${escapeHtml(currentPlayer.name)} is ${currentPlayer.kind === 'bot' ? 'thinking' : 'to act'}…` : 'Waiting for the next action…'}</p>`
       : '';
@@ -1265,6 +1275,7 @@ async function signOut() {
   if (!firebaseAuth) return;
   try {
     if (state.tycoon?.mode === 'online') await leaveTycoonRoom();
+    if (state.pokerRoomId) await leavePokerRoom();
     await casinoWriteQueue;
     await firebaseSignOut(firebaseAuth);
     state.user = null;
@@ -1297,7 +1308,7 @@ function onAction(button) {
   if (action === 'poker-fold') return submitPokerMove('fold');
   if (action === 'poker-check') return submitPokerMove('check');
   if (action === 'poker-call') return submitPokerMove('call');
-  if (action === 'poker-raise') return submitPokerMove('raise', Number(button.dataset.amount));
+  if (action === 'poker-raise') return submitPokerMove('raise', Number(app.querySelector('#poker-raise-amount')?.value));
   if (action === 'poker-all-in') return submitPokerMove('all-in');
   if (action === 'retry-casino-balance') return loadCasinoBalance(state.user);
   if (action === 'select-casino-game') state.casinoGame = button.dataset.game;
@@ -1659,7 +1670,8 @@ function listenToPoker(databaseRef, callback, subscribe = onValue) {
 
 async function addPokerGuest(request) {
   const game = state.pokerGame;
-  if (!game || typeof request.uid !== 'string' || typeof request.name !== 'string') return;
+  const guestName = typeof request.name === 'string' ? request.name.trim().slice(0, 20) : '';
+  if (!game || typeof request.uid !== 'string' || request.playerId !== request.uid || !guestName) return;
   const existing = game.players.find((player) => player.authUid === request.uid);
   if (existing) {
     await set(ref(realtimeDb, `rooms/${state.pokerRoomId}/joinResults/${request.uid}`), 'accepted')
@@ -1679,7 +1691,7 @@ async function addPokerGuest(request) {
   game.players.push({
     id: request.playerId,
     authUid: request.uid,
-    name: request.name.trim().slice(0, 20),
+    name: guestName,
     kind: 'human',
     stack: 1000,
     roundBet: 0,
@@ -1687,7 +1699,7 @@ async function addPokerGuest(request) {
     folded: false,
     allIn: false,
   });
-  state.pokerRoomStatus = `${request.name} joined the table.`;
+  state.pokerRoomStatus = `${guestName} joined the table.`;
   await publishPokerSnapshot();
   await set(ref(realtimeDb, `rooms/${state.pokerRoomId}/joinResults/${request.uid}`), 'accepted')
     .catch(showPokerDatabaseError);

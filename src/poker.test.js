@@ -71,3 +71,32 @@ test('calls advance to the flop and folding awards the pot', () => {
   assert.equal(game.status, 'between-hands');
   assert.equal(game.players.reduce((sum, player) => sum + player.stack, 0), 8000);
 });
+
+test('all-in side pots are awarded only to players eligible for each pot', () => {
+  const game = createPokerTable('host', 'Host');
+  game.players = [
+    { id: 'a', name: 'A', kind: 'human', stack: 0, roundBet: 100, totalBet: 100, folded: false, allIn: true },
+    { id: 'b', name: 'B', kind: 'human', stack: 0, roundBet: 50, totalBet: 50, folded: false, allIn: false },
+    { id: 'c', name: 'C', kind: 'bot', stack: 0, roundBet: 100, totalBet: 100, folded: true, allIn: true },
+    { id: 'd', name: 'D', kind: 'bot', stack: 0, roundBet: 200, totalBet: 200, folded: true, allIn: true },
+  ];
+  game.status = 'playing';
+  game.street = 'turn';
+  game.community = [card(2, '♠'), card(3, '♦'), card(4, '♥'), card(9, '♣')];
+  game.currentBet = 100;
+  game.pending = ['b'];
+  game.turnId = 'b';
+  const hostState = {
+    deck: [card(6, '♣'), card(8, '♦')],
+    holes: {
+      a: [card(13, '♦'), card(13, '♥')],
+      b: [card(14, '♣'), card(5, '♠')],
+      c: [card(7, '♠'), card(7, '♥')],
+    },
+  };
+
+  assert.equal(applyPokerAction(game, hostState, 'b', { type: 'all-in' }), true);
+  assert.equal(game.status, 'between-hands');
+  assert.deepEqual(game.winners.map(({ id, amount }) => [id, amount]), [['b', 300], ['a', 150]]);
+  assert.equal(game.players.reduce((sum, player) => sum + player.stack, 0), 450);
+});
