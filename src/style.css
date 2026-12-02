@@ -323,7 +323,7 @@ h1, h2, h3, p { margin-top: 0; }
 .new-game-link { margin-top: 12px; padding: 0; border: 0; background: transparent; color: var(--green); font-size: 9px; font-weight: 700; }
 .finished-note { margin-top: 10px; color: var(--green); font-size: 9px; }
 .chess-layout { display: grid; grid-template-columns: minmax(0, 1fr) 250px; gap: 20px; align-items: start; }
-.chess-board, .checkers-board { width: min(100%, 560px); aspect-ratio: 1; display: grid; grid-template-columns: repeat(8, 1fr); overflow: hidden; border: 7px solid #735b42; border-radius: 9px; box-shadow: 0 8px 20px #26352b17; }
+.chess-board, .checkers-board { box-sizing: border-box; width: 100%; max-width: 560px; aspect-ratio: 1 / 1; height: auto; margin: 0 auto; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); grid-template-rows: repeat(8, minmax(0, 1fr)); overflow: hidden; border: 7px solid #735b42; border-radius: 9px; box-shadow: 0 8px 20px #26352b17; }
 .chess-square, .checkers-square { position: relative; min-width: 0; display: grid; place-items: center; padding: 0; border: 0; }
 .chess-square.light { background: #f0dfc1; }.chess-square.dark { background: #789173; }
 .chess-square.selected { box-shadow: inset 0 0 0 4px #d5aa4a; }
@@ -365,6 +365,8 @@ h1, h2, h3, p { margin-top: 0; }
   .auth-form-wrap { padding: 31px 25px; }
   .auth-illustration { padding: 32px 27px; }
   .tycoon-layout { grid-template-columns: 1.1fr .9fr; gap: 11px; }
+  .chess-layout { grid-template-columns: 1fr; }
+  .chess-board, .checkers-board { margin: 0 auto; }
 }
 @media (max-width: 600px) {
   main { padding: 0 17px 40px; }
