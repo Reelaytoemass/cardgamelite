@@ -1,6 +1,6 @@
 # Tabletop Club
 
-A responsive game-night hub with playable Property Tycoon and Yahtzee, plus a Firebase-authenticated casino lounge with virtual-chip Blackjack. Casino-style games are for entertainment only; chips have no cash value.
+A responsive game-night hub with playable Property Tycoon and Yahtzee, plus a Firebase-authenticated casino lounge with virtual-chip Blackjack, Roulette, Slots, Baccarat, and Craps. Casino-style games are for entertainment only; chips have no cash value.
 
 ## Run locally
 
@@ -79,7 +79,8 @@ Build the production site with `npm run build`.
 - **Chess:** local two-player chess with legal moves, check, checkmate, and queen promotion.
 - **Checkers:** local two-player checkers with mandatory captures, chain jumps, and kings.
 - **Pool:** a local two-player 8-ball game with mouse and touch aiming.
-- **Blackjack:** available in the casino lounge after email sign-in; chips are virtual and local to the current session.
-- Other listed games are planned additions.
+- **Casino lounge:** Blackjack, single-zero Roulette, Slots, Punto Banco Baccarat, and Pass Line Craps are available after email sign-in. Games use a shared virtual-chip balance local to the current session.
+- **Bank loans:** when the balance drops below the minimum 10-chip bet, borrow 1,000 chips. Loans can be repeated; winnings pay down outstanding loan debt before adding profit to the balance.
+- Poker Night and Solitaire are planned additions.
 
 Online rooms use Firebase Realtime Database and anonymous guest accounts. Invite links grant access to that room; do not put sensitive data in game messages. Firebase's no-cost plan has usage limits, and providers can change free-tier terms.

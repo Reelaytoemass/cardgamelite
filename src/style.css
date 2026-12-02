@@ -175,6 +175,50 @@ h1, h2, h3, p { margin-top: 0; }
 .balance-card span, .game-stats span { color: #828a83; font-size: 8px; font-weight: 700; letter-spacing: .8px; }
 .balance-card b, .game-stats b { color: #315d48; font-family: Manrope,sans-serif; font-size: 21px; }
 .balance-card small, .game-stats small { color: #999f99; font-size: 8px; }
+.loan-button { margin-top: 4px; }
+.casino-game-nav { display: flex; gap: 8px; margin-bottom: 13px; overflow-x: auto; }
+.casino-game-tab { min-width: 115px; display: flex; align-items: center; gap: 8px; padding: 8px 11px; border: 1px solid #e6e9e3; border-radius: 9px; background: white; color: #657168; font-size: 10px; font-weight: 700; white-space: nowrap; }
+.casino-game-tab .game-emoji { width: 31px; height: 31px; flex: 0 0 31px; border-radius: 8px; font-size: 18px; }
+.casino-game-tab.selected { border-color: #8ca797; background: #f0f5f0; color: var(--green); }
+.casino-game-content { min-height: 310px; padding: 24px; border: 1px solid #e6e9e3; border-radius: 12px; background: white; }
+.casino-game-title { margin: 0 0 5px; font-family: Manrope,sans-serif; font-size: 23px; letter-spacing: -.7px; }
+.casino-game-title span { color: var(--green); }
+.casino-game-description { margin: 0 0 18px; color: #788078; font-size: 10px; line-height: 1.6; }
+.casino-game-content .blackjack-table { min-height: 370px; }
+.casino-game-content .blackjack-controls { padding-bottom: 0; }
+.casino-action-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 17px; }
+.casino-choice-row { display: flex; flex-wrap: wrap; gap: 7px; }
+.choice-button { min-height: 35px; padding: 0 13px; border: 1px solid #e0e5de; border-radius: 7px; background: white; color: #667168; font-size: 10px; font-weight: 700; }
+.choice-button.selected { border-color: var(--green); background: #edf4ee; color: var(--green); }
+.casino-result { min-height: 18px; margin: 13px 0 0; color: #53675a; font-size: 10px; line-height: 1.6; }
+.roulette-layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); align-items: center; gap: 28px; }
+.roulette-wheel { width: 190px; height: 190px; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 8px; border: 8px solid #d5c6a9; border-radius: 50%; background: conic-gradient(#234e3d 0 10deg, #a4473d 10deg 20deg, #222 20deg 30deg, #a4473d 30deg 40deg, #222 40deg 50deg, #a4473d 50deg 60deg, #222 60deg 70deg, #a4473d 70deg 80deg, #222 80deg 90deg, #a4473d 90deg 100deg, #222 100deg 110deg, #a4473d 110deg 120deg, #222 120deg 130deg, #a4473d 130deg 140deg, #222 140deg 150deg, #a4473d 150deg 160deg, #222 160deg 170deg, #a4473d 170deg 180deg, #222 180deg 190deg, #a4473d 190deg 200deg, #222 200deg 210deg, #a4473d 210deg 220deg, #222 220deg 230deg, #a4473d 230deg 240deg, #222 240deg 250deg, #a4473d 250deg 260deg, #222 260deg 270deg, #a4473d 270deg 280deg, #222 280deg 290deg, #a4473d 290deg 300deg, #222 300deg 310deg, #a4473d 310deg 320deg, #222 320deg 330deg, #a4473d 330deg 340deg, #222 340deg 350deg, #a4473d 350deg 360deg); color: white; box-shadow: inset 0 0 0 8px #f4e9d4, 0 7px 14px #25342b18; }
+.roulette-wheel-label { color: #f1d9a8; font-size: 8px; font-weight: 700; letter-spacing: 1px; }
+.roulette-outcome { width: 56px; height: 56px; display: grid; place-items: center; border: 2px solid #f5e9d5; border-radius: 50%; background: #4a8062; font-family: Manrope,sans-serif; font-size: 22px; }
+.roulette-outcome.red { background: #a4473d; }.roulette-outcome.black { background: #202b25; }.roulette-outcome.green { background: #34764f; }
+.roulette-wheel > span:last-child { color: #e6ece6; font-size: 9px; }
+.roulette-controls { min-width: 0; }
+.casino-select-label { display: block; margin: 13px 0 5px; color: #59665d; font-size: 9px; font-weight: 700; }
+.roulette-controls select { min-width: 100px; height: 34px; padding: 0 9px; border: 1px solid #e0e5de; border-radius: 7px; background: white; color: #39463d; font-size: 10px; }
+.roulette-controls .casino-action-row { margin-top: 11px; }
+.slots-machine { max-width: 540px; margin: 22px auto 0; padding: 25px; border: 1px solid #e8dfc7; border-radius: 14px; background: linear-gradient(145deg, #fffaf0, #f8f2e5); text-align: center; }
+.slot-reels { display: flex; justify-content: center; gap: 11px; }
+.slot-reel { width: 86px; height: 94px; display: grid; place-items: center; border: 1px solid #e4e6df; border-radius: 10px; background: white; box-shadow: inset 0 -5px 0 #f0f1ec; font-size: 42px; }
+.slots-machine .casino-action-row { max-width: 360px; margin: 18px auto 0; }
+.baccarat-table { min-height: 230px; display: flex; flex-direction: column; justify-content: space-around; gap: 12px; padding: 18px 26px; border: 7px solid #d8c8a9; border-radius: 85px; background: radial-gradient(ellipse at center, #2d7259, #195542 80%); color: white; }
+.baccarat-hand { display: flex; flex-direction: column; align-items: center; gap: 5px; }
+.baccarat-hand .table-label { color: #c3d6c9; }
+.baccarat-table .playing-cards { min-height: 73px; }
+.baccarat-table .empty-hand { color: #b6d0c1; }
+.baccarat-table .table-center { justify-content: center; text-align: center; font-size: 11px; }
+.casino-play-controls { margin-top: 15px; }
+.craps-table { max-width: 650px; margin: 23px auto 0; padding: 25px; border: 1px solid #e3e7df; border-radius: 14px; background: #f7f8f4; text-align: center; }
+.craps-dice { display: flex; justify-content: center; gap: 13px; }
+.craps-dice span { width: 66px; height: 66px; display: grid; place-items: center; border: 1px solid #e1e4dc; border-radius: 11px; background: white; color: #315d48; box-shadow: 0 4px 10px #26352b12; font-size: 38px; }
+.craps-point { display: grid; gap: 5px; margin-top: 19px; }
+.craps-point span { color: #828a83; font-size: 8px; font-weight: 700; letter-spacing: 1px; }
+.craps-point b { color: #315d48; font-family: Manrope,sans-serif; font-size: 18px; }
+.craps-table .casino-result { min-height: 24px; }
 .blackjack-table { position: relative; min-height: 416px; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 30px 35px; overflow: hidden; border: 9px solid #d8c8a9; border-radius: 170px; background: radial-gradient(ellipse at center, #2d7259, #195542 80%); box-shadow: inset 0 0 0 2px #f4e9d4, 0 9px 22px #233a2b17; color: white; }
 .table-label { display: flex; gap: 9px; align-items: center; color: #c3d6c9; font-size: 9px; font-weight: 700; letter-spacing: 1px; }
 .table-label span { color: white; font-size: 12px; }
@@ -385,6 +429,21 @@ h1, h2, h3, p { margin-top: 0; }
   .balance-card { min-width: 115px; padding: 10px; }
   .balance-card b { font-size: 16px; }
   .balance-card span, .balance-card small { font-size: 7px; }
+  .casino-game-nav { margin-right: -17px; padding-bottom: 4px; }
+  .casino-game-tab { min-width: 102px; padding: 7px; font-size: 9px; }
+  .casino-game-content { padding: 17px 13px; }
+  .casino-game-title { font-size: 20px; }
+  .casino-game-content .blackjack-table { min-height: 335px; }
+  .roulette-layout { grid-template-columns: 1fr; gap: 19px; }
+  .roulette-wheel { width: 150px; height: 150px; margin: 0 auto; }
+  .casino-action-row { align-items: stretch; flex-wrap: wrap; }
+  .casino-action-row > .button { flex: 1 1 140px; }
+  .casino-choice-row { justify-content: center; }
+  .slots-machine { margin-top: 16px; padding: 16px 10px; }
+  .slot-reel { width: 70px; height: 78px; font-size: 34px; }
+  .baccarat-table { padding: 16px 8px; border-width: 5px; border-radius: 58px; }
+  .craps-table { padding: 18px 10px; }
+  .craps-dice span { width: 56px; height: 56px; font-size: 32px; }
   .blackjack-table { min-height: 335px; padding: 22px 10px; border-width: 6px; border-radius: 110px; }
   .table-center { max-width: 230px; font-size: 10px; text-align: center; }
   .playing-card { width: 43px; height: 64px; }

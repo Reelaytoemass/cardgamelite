@@ -36,11 +36,16 @@ const games = [
   { id: 'checkers', title: 'Checkers', category: 'Strategy', players: '2 players', time: '15 min', icon: '🔴', color: 'lavender', description: 'Jump pieces, crown kings, and outplay a friend at the board.', status: 'Play now' },
   { id: 'chess', title: 'Chess', category: 'Strategy', players: '2 players', time: '30 min', icon: '♟️', color: 'mint', description: 'Classic chess with legal moves, check, and checkmate.', status: 'Play now' },
   { id: 'pool', title: 'Pool', category: 'Table game', players: '2 players', time: '10 min', icon: '🎱', color: 'blue', description: 'Line up your shot and sink the stripes, solids, and eight ball.', status: 'Play now' },
-  { id: 'blackjack', title: 'Blackjack', category: 'Casino', players: '1 player', time: '5 min', icon: '🂡', color: 'green', description: 'Beat the dealer in a just-for-fun game with virtual chips.', status: 'Sign in to play', gated: true },
+  { id: 'blackjack', title: 'Blackjack', category: 'Casino', players: '1 player', time: '5 min', icon: '🂡', color: 'green', description: 'Beat the dealer in a just-for-fun game with virtual chips.', status: 'Play now', gated: true },
   { id: 'poker', title: 'Poker Night', category: 'Casino', players: '2–8 players', time: '20 min', icon: '🃏', color: 'purple', description: 'Read the table, build a hand, and enjoy a friendly round.', status: 'Coming soon', gated: true },
-  { id: 'roulette', title: 'Roulette', category: 'Casino', players: '1 player', time: '5 min', icon: '🎡', color: 'rose', description: 'Pick a number and watch the wheel spin. Virtual chips only.', status: 'Coming soon', gated: true },
+  { id: 'roulette', title: 'Roulette', category: 'Casino', players: '1 player', time: '5 min', icon: '🎡', color: 'rose', description: 'Pick a number or a color and spin the single-zero wheel.', status: 'Play now', gated: true },
+  { id: 'slots', title: 'Slots', category: 'Casino', players: '1 player', time: '1 min', icon: '🎰', color: 'yellow', description: 'Spin three reels and match symbols for virtual-chip payouts.', status: 'Play now', gated: true },
+  { id: 'baccarat', title: 'Baccarat', category: 'Casino', players: '1 player', time: '3 min', icon: '🂠', color: 'purple', description: 'Bet on Player, Banker, or Tie in a classic Punto Banco hand.', status: 'Play now', gated: true },
+  { id: 'craps', title: 'Craps', category: 'Casino', players: '1 player', time: '3 min', icon: '🎲', color: 'blue', description: 'Play the Pass Line and roll for the point.', status: 'Play now', gated: true },
   { id: 'solitaire', title: 'Solitaire', category: 'Card game', players: '1 player', time: '10 min', icon: '🂱', color: 'yellow', description: 'A little solo card break, whenever you need one.', status: 'Coming soon' },
 ];
+
+const casinoGames = ['blackjack', 'roulette', 'slots', 'baccarat', 'craps'].map((id) => games.find((game) => game.id === id));
 
 const tycoonSpaces = [
   { name: 'GO', type: 'start', icon: '🚩' },
@@ -95,6 +100,8 @@ const propertyGroupColors = {
   green: '#43845f',
   'dark-blue': '#4665a3',
 };
+
+const rouletteRedNumbers = new Set([1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36]);
 
 function boardGridPosition(index) {
   if (index === 0) return { row: 11, col: 11 };
@@ -159,7 +166,14 @@ const state = {
   roomStatus: '',
   onlinePeers: {},
   yahtzee: null,
-  blackjack: { balance: 1000, bet: 50, player: [], dealer: [], active: false, message: 'Place your bet and deal a hand.', roundOver: true },
+  casinoGame: 'blackjack',
+  casinoBalance: 1000,
+  casinoDebt: 0,
+  blackjack: { bet: 50, roundBet: 0, player: [], dealer: [], active: false, message: 'Place your bet and deal a hand.', roundOver: true },
+  roulette: { bet: 50, betType: 'number', number: 7, outcome: null, message: 'Choose your bet, then spin the wheel.' },
+  slots: { bet: 50, reels: ['❔', '❔', '❔'], message: 'Place your bet and spin.' },
+  baccarat: { bet: 50, betOn: 'player', player: [], banker: [], result: null, message: 'Choose Player, Banker, or Tie.' },
+  craps: { bet: 50, roundBet: 0, active: false, point: null, dice: [0, 0], message: 'Place a Pass Line bet and roll the dice.' },
 };
 
 const app = document.querySelector('#app');
@@ -232,7 +246,7 @@ function renderAuthGate() {
   const configured = isFirebaseConfigured;
   return `<section class="casino-shell">
     <div class="casino-heading"><div><div class="eyebrow"><span class="eyebrow-dot"></span> THE CASINO LOUNGE</div><h1>A little luck.<br/><span>A lot of fun.</span></h1><p>Classic casino-style games, played just for fun with virtual chips. No real-money gambling.</p></div><div class="casino-art"><span>♠</span><span>♥</span><span>♣</span><span>♦</span><div class="casino-chip">21</div></div></div>
-    <div class="auth-panel"><div class="auth-illustration"><div class="auth-lock">${icon('lock', 23)}</div><div class="eyebrow">MEMBERS’ TABLE</div><h2>Your seat is<br/>waiting.</h2><p>Sign in to play Blackjack and join the casino lounge.</p><div class="auth-benefits"><span>${icon('check', 15)} Private, account-based access</span><span>${icon('check', 15)} Virtual chips only</span><span>${icon('check', 15)} No real-money play</span></div></div>
+    <div class="auth-panel"><div class="auth-illustration"><div class="auth-lock">${icon('lock', 23)}</div><div class="eyebrow">MEMBERS’ TABLE</div><h2>Your seat is<br/>waiting.</h2><p>Sign in to play casino games and join the lounge.</p><div class="auth-benefits"><span>${icon('check', 15)} Private, account-based access</span><span>${icon('check', 15)} Virtual chips only</span><span>${icon('check', 15)} No real-money play</span></div></div>
       <div class="auth-form-wrap"><div class="auth-form-heading"><h2>Welcome to the lounge</h2><p>Sign in or create your account to continue.</p></div>
         ${!configured ? `<div class="config-notice"><b>Almost ready to connect</b><span>Add your Firebase web app config to a local <code>.env</code> file, then restart the app. Your casino stays locked until then.</span></div>` : ''}
         <div class="form-message" role="status">${escapeHtml(state.notice)}</div>
@@ -245,17 +259,81 @@ function renderAuthGate() {
         <p class="auth-footnote">Signing in is only for access to this section. All games use play money.</p>
       </div>
     </div>
-    <div class="locked-games"><div><div class="eyebrow">INSIDE THE LOUNGE</div><h2>Good times, coming up.</h2></div><div class="locked-game-list">${games.filter((game) => game.gated).map((game) => `<div class="locked-game"><span class="game-emoji ${game.color}">${game.icon}</span><div><b>${game.title}</b><span>${game.description}</span></div>${icon('lock', 16)}</div>`).join('')}</div></div>
+    <div class="locked-games"><div><div class="eyebrow">INSIDE THE LOUNGE</div><h2>Five games to enjoy.</h2></div><div class="locked-game-list">${casinoGames.map((game) => `<div class="locked-game"><span class="game-emoji ${game.color}">${game.icon}</span><div><b>${game.title}</b><span>${game.description}</span></div>${icon('lock', 16)}</div>`).join('')}</div></div>
   </section>`;
 }
 
 function renderCasino() {
+  const selectedGame = casinoGames.find((game) => game.id === state.casinoGame) ?? casinoGames[0];
+  const loanUnavailable = hasCasinoRoundInProgress();
   return `<section class="casino-play">
-    <div class="casino-play-heading"><div><button class="back-link" data-page="home">← Back to the table</button><div class="eyebrow">THE CASINO LOUNGE</div><h1>Blackjack <span>21</span></h1><p>Get closer to 21 than the dealer. Aces count as 1 or 11.</p></div><div class="balance-card"><span>YOUR PLAY CHIPS</span><b>🪙 ${state.blackjack.balance.toLocaleString()}</b><small>Just for fun — no real money</small></div></div>
-    <div class="blackjack-table"><div class="table-label">DEALER <span>${state.blackjack.active ? cardValue(state.blackjack.dealer[0]) : state.blackjack.dealer.length ? handTotal(state.blackjack.dealer) : '—'}</span></div><div class="playing-cards">${renderHand(state.blackjack.dealer, !state.blackjack.active)}</div><div class="table-center"><span class="table-star">✦</span><span>${escapeHtml(state.blackjack.message)}</span><span class="table-star">✦</span></div><div class="playing-cards">${renderHand(state.blackjack.player, true)}</div><div class="table-label player-label">YOU <span>${state.blackjack.player.length ? handTotal(state.blackjack.player) : '—'}</span></div></div>
-    <div class="blackjack-controls"><div class="bet-control"><span>BET</span><button data-action="bet-down" ${state.blackjack.active || state.blackjack.bet <= 10 ? 'disabled' : ''}>−</button><b>🪙 ${state.blackjack.bet}</b><button data-action="bet-up" ${state.blackjack.active || state.blackjack.bet >= 500 ? 'disabled' : ''}>+</button></div><div class="play-actions">${state.blackjack.active ? `<button class="button button-outline" data-action="hit">Hit</button><button class="button button-primary" data-action="stand">Stand</button>` : `<button class="button button-primary" data-action="deal" ${state.blackjack.balance < state.blackjack.bet ? 'disabled' : ''}>${state.blackjack.roundOver && state.blackjack.player.length ? 'Play again' : 'Deal cards'} ${icon('arrow', 16)}</button>`}</div></div>
+    <div class="casino-play-heading"><div><button class="back-link" data-page="home">← Back to the table</button><div class="eyebrow">THE CASINO LOUNGE</div><h1>Casino <span>lounge</span></h1><p>Classic casino games, just for fun with virtual chips.</p></div><div class="balance-card"><span>YOUR PLAY CHIPS</span><b>🪙 ${state.casinoBalance.toLocaleString()}</b><small>${state.casinoDebt ? `Bank loan owed: 🪙 ${state.casinoDebt.toLocaleString()}` : 'Just for fun — no real money'}</small>${state.casinoBalance < 10 ? loanUnavailable ? '<small>Finish your current round to request a loan.</small>' : '<button class="button button-outline button-small loan-button" data-action="borrow-loan">Borrow 🪙 1,000</button>' : ''}</div></div>
+    <nav class="casino-game-nav" aria-label="Casino games">${casinoGames.map((game) => `<button class="casino-game-tab ${state.casinoGame === game.id ? 'selected' : ''}" data-action="select-casino-game" data-game="${game.id}" aria-pressed="${state.casinoGame === game.id}"><span class="game-emoji ${game.color}">${game.icon}</span><span>${game.title}</span></button>`).join('')}</nav>
+    <div class="casino-game-content">${renderCasinoGame(selectedGame)}</div>
     <div class="casino-disclaimer">${icon('lock', 15)} This is a just-for-fun game. Chips have no cash value and cannot be purchased or redeemed.</div>
   </section>`;
+}
+
+function renderCasinoGame(game) {
+  if (game.id === 'blackjack') return renderBlackjack();
+  if (game.id === 'roulette') return renderRoulette();
+  if (game.id === 'slots') return renderSlots();
+  if (game.id === 'baccarat') return renderBaccarat();
+  return renderCraps();
+}
+
+function renderBlackjack() {
+  const blackjack = state.blackjack;
+  return `<h2 class="casino-game-title">Blackjack <span>21</span></h2><p class="casino-game-description">Get closer to 21 than the dealer. Aces count as 1 or 11.</p>
+    <div class="blackjack-table"><div class="table-label">DEALER <span>${blackjack.active ? cardValue(blackjack.dealer[0]) : blackjack.dealer.length ? handTotal(blackjack.dealer) : '—'}</span></div><div class="playing-cards">${renderHand(blackjack.dealer, !blackjack.active)}</div><div class="table-center"><span class="table-star">✦</span><span>${escapeHtml(blackjack.message)}</span><span class="table-star">✦</span></div><div class="playing-cards">${renderHand(blackjack.player, true)}</div><div class="table-label player-label">YOU <span>${blackjack.player.length ? handTotal(blackjack.player) : '—'}</span></div></div>
+    <div class="blackjack-controls">${renderCasinoBetControl(blackjack, blackjack.active)}<div class="play-actions">${blackjack.active ? `<button class="button button-outline" data-action="hit">Hit</button><button class="button button-primary" data-action="stand">Stand</button>` : `<button class="button button-primary" data-action="deal" ${state.casinoBalance < blackjack.bet ? 'disabled' : ''}>${blackjack.roundOver && blackjack.player.length ? 'Play again' : 'Deal cards'} ${icon('arrow', 16)}</button>`}</div></div>`;
+}
+
+function renderRoulette() {
+  const roulette = state.roulette;
+  const betOptions = [['number', 'Number'], ['red', 'Red'], ['black', 'Black'], ['even', 'Even'], ['odd', 'Odd'], ['low', '1–18'], ['high', '19–36']];
+  const outcomeColor = roulette.outcome === null ? '' : roulette.outcome === 0 ? 'green' : rouletteRedNumbers.has(roulette.outcome) ? 'red' : 'black';
+  return `<h2 class="casino-game-title">Roulette</h2><p class="casino-game-description">Single-zero wheel. Straight-up numbers pay 35:1; outside bets pay 1:1.</p>
+    <div class="roulette-layout"><div class="roulette-wheel"><span class="roulette-wheel-label">LAST SPIN</span><b class="roulette-outcome ${outcomeColor}">${roulette.outcome ?? '—'}</b><span>${roulette.outcome === null ? 'Place your bet' : `${outcomeColor === 'green' ? 'Green' : outcomeColor === 'red' ? 'Red' : 'Black'}`}</span></div>
+      <div class="roulette-controls"><div class="casino-choice-row">${betOptions.map(([type, label]) => `<button class="choice-button ${roulette.betType === type ? 'selected' : ''}" data-action="roulette-type" data-type="${type}" aria-pressed="${roulette.betType === type}">${label}</button>`).join('')}</div>
+        ${roulette.betType === 'number' ? `<label class="casino-select-label" for="roulette-number">Pick a number</label><select id="roulette-number" data-change="roulette-number">${Array.from({ length: 37 }, (_, number) => `<option value="${number}" ${roulette.number === number ? 'selected' : ''}>${number}</option>`).join('')}</select>` : ''}
+        <p class="casino-result" role="status">${escapeHtml(roulette.message)}</p>
+        <div class="casino-action-row">${renderCasinoBetControl(roulette)}<button class="button button-primary" data-action="spin-roulette" ${state.casinoBalance < roulette.bet ? 'disabled' : ''}>Spin wheel</button></div>
+      </div>
+    </div>`;
+}
+
+function renderSlots() {
+  const slots = state.slots;
+  return `<h2 class="casino-game-title">Slots</h2><p class="casino-game-description">Match three symbols to win. Triple sevens pay 20×, other triples 10×, and pairs 2×.</p>
+    <div class="slots-machine"><div class="slot-reels" aria-label="Slot results">${slots.reels.map((symbol) => `<span class="slot-reel">${symbol}</span>`).join('')}</div><p class="casino-result" role="status">${escapeHtml(slots.message)}</p>
+      <div class="casino-action-row">${renderCasinoBetControl(slots)}<button class="button button-primary" data-action="spin-slots" ${state.casinoBalance < slots.bet ? 'disabled' : ''}>Spin reels</button></div>
+    </div>`;
+}
+
+function renderBaccarat() {
+  const baccarat = state.baccarat;
+  return `<h2 class="casino-game-title">Baccarat</h2><p class="casino-game-description">Punto Banco rules. Player and Banker bets pay 1:1; Tie pays 8:1. Banker wins pay 0.95:1, rounded down to whole chips.</p>
+    <div class="baccarat-table"><div class="baccarat-hand"><div class="table-label">BANKER <span>${baccarat.result ? baccarat.result.bankerScore : '—'}</span></div><div class="playing-cards">${renderHand(baccarat.banker, true)}</div></div>
+      <div class="table-center"><span class="table-star">✦</span><span>${escapeHtml(baccarat.message)}</span><span class="table-star">✦</span></div>
+      <div class="baccarat-hand"><div class="table-label">PLAYER <span>${baccarat.result ? baccarat.result.playerScore : '—'}</span></div><div class="playing-cards">${renderHand(baccarat.player, true)}</div></div>
+    </div>
+    <div class="casino-play-controls"><div class="casino-choice-row">${[['player', 'Player'], ['banker', 'Banker'], ['tie', 'Tie']].map(([value, label]) => `<button class="choice-button ${baccarat.betOn === value ? 'selected' : ''}" data-action="baccarat-choice" data-choice="${value}" aria-pressed="${baccarat.betOn === value}">${label}</button>`).join('')}</div>
+      <div class="casino-action-row">${renderCasinoBetControl(baccarat)}<button class="button button-primary" data-action="deal-baccarat" ${state.casinoBalance < baccarat.bet ? 'disabled' : ''}>Deal hand</button></div>
+    </div>`;
+}
+
+function renderCraps() {
+  const craps = state.craps;
+  return `<h2 class="casino-game-title">Craps</h2><p class="casino-game-description">Pass Line: win on 7 or 11, lose on 2, 3, or 12. Otherwise, roll your point before a 7.</p>
+    <div class="craps-table"><div class="craps-dice" aria-label="Dice result">${craps.dice.map((die) => `<span>${die ? ['⚀', '⚁', '⚂', '⚃', '⚄', '⚅'][die - 1] : '–'}</span>`).join('')}</div><div class="craps-point"><span>${craps.active ? 'POINT' : 'PASS LINE'}</span><b>${craps.active ? craps.point : 'COME-OUT ROLL'}</b></div><p class="casino-result" role="status">${escapeHtml(craps.message)}</p>
+      <div class="casino-action-row">${renderCasinoBetControl(craps, craps.active)}<button class="button button-primary" data-action="roll-craps" ${!craps.active && state.casinoBalance < craps.bet ? 'disabled' : ''}>${craps.active ? `Roll for ${craps.point}` : 'Roll dice'}</button></div>
+    </div>`;
+}
+
+function renderCasinoBetControl(gameState, locked = false) {
+  const bet = locked ? gameState.roundBet : gameState.bet;
+  return `<div class="bet-control"><span>BET</span><button data-action="casino-bet-down" ${locked || gameState.bet <= 10 || state.casinoBalance < 10 ? 'disabled' : ''} aria-label="Decrease bet">−</button><b>🪙 ${bet}</b><button data-action="casino-bet-up" ${locked || gameState.bet >= 500 || gameState.bet + 10 > state.casinoBalance ? 'disabled' : ''} aria-label="Increase bet">+</button></div>`;
 }
 
 function renderGame() {
@@ -771,8 +849,9 @@ function openPage(page) {
 
 function startBlackjack() {
   const blackjack = state.blackjack;
-  if (blackjack.active || blackjack.balance < blackjack.bet) return;
-  blackjack.balance -= blackjack.bet;
+  if (blackjack.active || state.casinoBalance < blackjack.bet) return;
+  state.casinoBalance -= blackjack.bet;
+  blackjack.roundBet = blackjack.bet;
   blackjack.player = [drawCard(), drawCard()];
   blackjack.dealer = [drawCard(), drawCard()];
   blackjack.active = true;
@@ -805,17 +884,206 @@ function finishBlackjack() {
   while (handTotal(blackjack.dealer) < 17) blackjack.dealer.push(drawCard());
   const playerTotal = handTotal(blackjack.player);
   const dealerTotal = handTotal(blackjack.dealer);
+  const bet = blackjack.roundBet;
   blackjack.active = false;
   blackjack.roundOver = true;
   if (playerTotal > 21) blackjack.message = `Bust! Dealer wins this hand.`;
   else if (dealerTotal > 21 || playerTotal > dealerTotal) {
-    const payout = playerTotal === 21 && blackjack.player.length === 2 ? Math.floor(blackjack.bet * 2.5) : blackjack.bet * 2;
-    blackjack.balance += payout;
-    blackjack.message = `You win! ${playerTotal} beats ${dealerTotal}. +${payout - blackjack.bet} chips`;
+    const payout = playerTotal === 21 && blackjack.player.length === 2 ? Math.floor(bet * 2.5) : bet * 2;
+    const repaid = settleCasinoWin(bet, payout);
+    blackjack.message = `You win! ${playerTotal} beats ${dealerTotal}. ${casinoPayoutMessage(payout, repaid)}`;
   } else if (playerTotal === dealerTotal) {
-    blackjack.balance += blackjack.bet;
+    state.casinoBalance += bet;
     blackjack.message = `It’s a push — your bet is returned.`;
   } else blackjack.message = `Dealer wins ${dealerTotal} to ${playerTotal}.`;
+}
+
+function selectedCasinoGameState() {
+  return state[state.casinoGame] ?? state.blackjack;
+}
+
+function changeCasinoBet(amount) {
+  const gameState = selectedCasinoGameState();
+  if (state.casinoGame === 'blackjack' && gameState.active) return;
+  if (state.casinoGame === 'craps' && gameState.active) return;
+  gameState.bet = Math.min(500, Math.max(10, gameState.bet + amount));
+}
+
+function hasCasinoRoundInProgress() {
+  return state.blackjack.active || state.craps.active;
+}
+
+function borrowCasinoLoan() {
+  if (state.casinoBalance >= 10 || hasCasinoRoundInProgress()) return;
+  state.casinoBalance += 1000;
+  state.casinoDebt += 1000;
+}
+
+function settleCasinoWin(bet, totalPayout) {
+  const profit = Math.max(0, totalPayout - bet);
+  const repaid = Math.min(state.casinoDebt, profit);
+  state.casinoDebt -= repaid;
+  state.casinoBalance += bet + profit - repaid;
+  return repaid;
+}
+
+function casinoPayoutMessage(totalPayout, repaid) {
+  return repaid
+    ? `Payout ${totalPayout} chips; ${repaid} paid toward your bank loan.`
+    : `Payout ${totalPayout} chips.`;
+}
+
+function spinRoulette() {
+  const roulette = state.roulette;
+  const bet = roulette.bet;
+  if (state.casinoBalance < bet) return;
+  state.casinoBalance -= bet;
+  roulette.outcome = Math.floor(Math.random() * 37);
+  const outcome = roulette.outcome;
+  const won = roulette.betType === 'number'
+    ? outcome === roulette.number
+    : roulette.betType === 'red'
+      ? rouletteRedNumbers.has(outcome)
+      : roulette.betType === 'black'
+        ? outcome !== 0 && !rouletteRedNumbers.has(outcome)
+        : roulette.betType === 'even'
+          ? outcome !== 0 && outcome % 2 === 0
+          : roulette.betType === 'odd'
+            ? outcome % 2 === 1
+            : roulette.betType === 'low'
+              ? outcome >= 1 && outcome <= 18
+              : outcome >= 19 && outcome <= 36;
+  if (won) {
+    const totalPayout = bet * (roulette.betType === 'number' ? 36 : 2);
+    const repaid = settleCasinoWin(bet, totalPayout);
+    roulette.message = `The ball landed on ${outcome}. ${casinoPayoutMessage(totalPayout, repaid)}`;
+  } else roulette.message = `The ball landed on ${outcome}. No win this spin.`;
+}
+
+function spinSlots() {
+  const slots = state.slots;
+  const bet = slots.bet;
+  if (state.casinoBalance < bet) return;
+  state.casinoBalance -= bet;
+  const symbols = ['🍒', '🍋', '🍀', '🔔', '⭐', '7️⃣'];
+  slots.reels = Array.from({ length: 3 }, () => symbols[Math.floor(Math.random() * symbols.length)]);
+  const counts = new Map();
+  slots.reels.forEach((symbol) => counts.set(symbol, (counts.get(symbol) ?? 0) + 1));
+  const triple = [...counts.values()].some((count) => count === 3);
+  const pair = [...counts.values()].some((count) => count === 2);
+  const multiplier = triple ? (slots.reels[0] === '7️⃣' ? 20 : 10) : pair ? 2 : 0;
+  if (multiplier) {
+    const totalPayout = bet * multiplier;
+    const repaid = settleCasinoWin(bet, totalPayout);
+    slots.message = `${multiplier === 20 ? 'Triple sevens!' : triple ? 'Three of a kind!' : 'A pair!'} ${casinoPayoutMessage(totalPayout, repaid)}`;
+  } else slots.message = 'No match this time. Give it another spin.';
+}
+
+function baccaratCardValue(rank) {
+  if (rank === 'A') return 1;
+  if (['10', 'J', 'Q', 'K'].includes(rank)) return 0;
+  return Number(rank);
+}
+
+function createBaccaratShoe() {
+  const suits = ['♠', '♥', '♦', '♣'];
+  const ranks = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
+  const deck = suits.flatMap((suit) => ranks.map((rank) => ({ rank, suit })));
+  const shoe = Array.from({ length: 8 }, () => deck.map((card) => ({ ...card }))).flat();
+  for (let index = shoe.length - 1; index > 0; index -= 1) {
+    const swapIndex = Math.floor(Math.random() * (index + 1));
+    [shoe[index], shoe[swapIndex]] = [shoe[swapIndex], shoe[index]];
+  }
+  return shoe;
+}
+
+function baccaratTotal(hand) {
+  return hand.reduce((total, card) => total + baccaratCardValue(card.rank), 0) % 10;
+}
+
+function bankerDraws(bankerScore, playerThirdCard) {
+  if (playerThirdCard === null) return bankerScore <= 5;
+  if (bankerScore <= 2) return true;
+  if (bankerScore === 3) return playerThirdCard !== 8;
+  if (bankerScore === 4) return playerThirdCard >= 2 && playerThirdCard <= 7;
+  if (bankerScore === 5) return playerThirdCard >= 4 && playerThirdCard <= 7;
+  if (bankerScore === 6) return playerThirdCard === 6 || playerThirdCard === 7;
+  return false;
+}
+
+function dealBaccarat() {
+  const baccarat = state.baccarat;
+  const bet = baccarat.bet;
+  if (state.casinoBalance < bet) return;
+  state.casinoBalance -= bet;
+  baccarat.player = [];
+  baccarat.banker = [];
+  const shoe = createBaccaratShoe();
+  baccarat.player.push(shoe.pop(), shoe.pop());
+  baccarat.banker.push(shoe.pop(), shoe.pop());
+  let playerScore = baccaratTotal(baccarat.player);
+  let bankerScore = baccaratTotal(baccarat.banker);
+  let playerThirdCard = null;
+  if (playerScore < 8 && bankerScore < 8) {
+    if (playerScore <= 5) {
+      const card = shoe.pop();
+      baccarat.player.push(card);
+      playerThirdCard = baccaratCardValue(card.rank);
+      playerScore = baccaratTotal(baccarat.player);
+    }
+    if (bankerDraws(bankerScore, playerThirdCard)) {
+      baccarat.banker.push(shoe.pop());
+      bankerScore = baccaratTotal(baccarat.banker);
+    }
+  }
+  const winner = playerScore > bankerScore ? 'player' : bankerScore > playerScore ? 'banker' : 'tie';
+  baccarat.result = { playerScore, bankerScore, winner };
+  if (winner === baccarat.betOn) {
+    const totalPayout = bet * (winner === 'tie' ? 9 : winner === 'banker' ? 1 : 2);
+    const adjustedPayout = winner === 'banker' ? bet + Math.floor(bet * 0.95) : totalPayout;
+    const repaid = settleCasinoWin(bet, adjustedPayout);
+    baccarat.message = `${winner[0].toUpperCase()}${winner.slice(1)} wins ${playerScore}–${bankerScore}. ${casinoPayoutMessage(adjustedPayout, repaid)}`;
+  } else if (winner === 'tie' && baccarat.betOn !== 'tie') {
+    state.casinoBalance += bet;
+    baccarat.message = `Tie at ${playerScore}. Your Player/Banker bet is returned.`;
+  } else baccarat.message = `${winner[0].toUpperCase()}${winner.slice(1)} wins ${playerScore}–${bankerScore}. Your bet did not win.`;
+}
+
+function rollCraps() {
+  const craps = state.craps;
+  if (!craps.active) {
+    if (state.casinoBalance < craps.bet) return;
+    state.casinoBalance -= craps.bet;
+    craps.roundBet = craps.bet;
+  }
+  craps.dice = [1 + Math.floor(Math.random() * 6), 1 + Math.floor(Math.random() * 6)];
+  const total = craps.dice[0] + craps.dice[1];
+  if (!craps.active) {
+    if (total === 7 || total === 11) {
+      craps.active = false;
+      const repaid = settleCasinoWin(craps.roundBet, craps.roundBet * 2);
+      craps.message = `${total} — Pass Line wins. ${casinoPayoutMessage(craps.roundBet * 2, repaid)}`;
+    } else if (total === 2 || total === 3 || total === 12) {
+      craps.message = `${total} — Pass Line loses. Place another bet to roll again.`;
+    } else {
+      craps.active = true;
+      craps.point = total;
+      craps.message = `Point is ${total}. Roll it again before a 7.`;
+    }
+    return;
+  }
+  if (total === craps.point) {
+    const point = craps.point;
+    craps.active = false;
+    craps.point = null;
+    const repaid = settleCasinoWin(craps.roundBet, craps.roundBet * 2);
+    craps.message = `You hit ${point} — Pass Line wins. ${casinoPayoutMessage(craps.roundBet * 2, repaid)}`;
+  } else if (total === 7) {
+    const point = craps.point;
+    craps.active = false;
+    craps.point = null;
+    craps.message = `Seven-out — ${point} loses. Place another bet to roll again.`;
+  } else craps.message = `${total} — Point remains ${craps.point}. Roll again.`;
 }
 
 function scoreFor(dice, category) {
@@ -851,6 +1119,13 @@ function bindEvents() {
     render();
   }));
   app.querySelectorAll('[data-action]').forEach((button) => button.addEventListener('click', () => onAction(button)));
+  app.querySelectorAll('[data-change]').forEach((input) => input.addEventListener('change', () => {
+    if (input.dataset.change === 'roulette-number') {
+      const number = Number(input.value);
+      if (Number.isInteger(number) && number >= 0 && number <= 36) state.roulette.number = number;
+      render();
+    }
+  }));
   app.querySelector('#auth-form')?.addEventListener('submit', (event) => {
     event.preventDefault();
     const formData = new FormData(event.currentTarget);
@@ -932,6 +1207,16 @@ function onAction(button) {
   if (action === 'create-room') return createTycoonRoom();
   if (action === 'copy-invite') return copyRoomInvite();
   if (action === 'leave-room') return leaveTycoonRoom();
+  if (action === 'select-casino-game') state.casinoGame = button.dataset.game;
+  if (action === 'casino-bet-down') changeCasinoBet(-10);
+  if (action === 'casino-bet-up') changeCasinoBet(10);
+  if (action === 'roulette-type') state.roulette.betType = button.dataset.type;
+  if (action === 'baccarat-choice') state.baccarat.betOn = button.dataset.choice;
+  if (action === 'spin-roulette') spinRoulette();
+  if (action === 'spin-slots') spinSlots();
+  if (action === 'deal-baccarat') dealBaccarat();
+  if (action === 'roll-craps') rollCraps();
+  if (action === 'borrow-loan') borrowCasinoLoan();
   if (action === 'start-game') {
     const game = button.dataset.game;
     if (game === 'blackjack') return openPage('casino');
@@ -953,8 +1238,6 @@ function onAction(button) {
     window.scrollTo({ top: 0, behavior: 'smooth' });
     return;
   }
-  if (action === 'bet-down') state.blackjack.bet = Math.max(10, state.blackjack.bet - 10);
-  if (action === 'bet-up') state.blackjack.bet = Math.min(500, state.blackjack.bet + 10, state.blackjack.balance);
   if (action === 'deal') startBlackjack();
   if (action === 'hit' && state.blackjack.active) {
     state.blackjack.player.push(drawCard());
