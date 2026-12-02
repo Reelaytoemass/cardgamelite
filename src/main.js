@@ -9,6 +9,15 @@ import {
 import { get, onChildAdded, onValue, push, ref, remove, set } from '@firebase/database';
 import { Chess } from 'chess.js';
 import { firebaseAuth, isFirebaseConfigured, realtimeDb } from './lib/firebase.js';
+import {
+  applyPokerAction,
+  cardLabel,
+  choosePokerBotAction,
+  createPokerHostState,
+  createPokerTable,
+  getPokerMinimumRaise,
+  startPokerHand,
+} from './poker.js';
 
 const icon = (name, size = 20) => {
   const paths = {
@@ -37,7 +46,7 @@ const games = [
   { id: 'chess', title: 'Chess', category: 'Strategy', players: '2 players', time: '30 min', icon: '♟️', color: 'mint', description: 'Classic chess with legal moves, check, and checkmate.', status: 'Play now' },
   { id: 'pool', title: 'Pool', category: 'Table game', players: '2 players', time: '10 min', icon: '🎱', color: 'blue', description: 'Line up your shot and sink the stripes, solids, and eight ball.', status: 'Play now' },
   { id: 'blackjack', title: 'Blackjack', category: 'Casino', players: '1 player', time: '5 min', icon: '🂡', color: 'green', description: 'Beat the dealer in a just-for-fun game with virtual chips.', status: 'Play now', gated: true },
-  { id: 'poker', title: 'Poker Night', category: 'Casino', players: '2–8 players', time: '20 min', icon: '🃏', color: 'purple', description: 'Read the table, build a hand, and enjoy a friendly round.', status: 'Coming soon', gated: true },
+  { id: 'poker', title: 'Poker Night', category: 'Casino', players: '2–8 players', time: '20 min', icon: '🃏', color: 'purple', description: 'Play Texas Hold’em online with friends and bots using free table chips.', status: 'Play now', gated: true },
   { id: 'roulette', title: 'Roulette', category: 'Casino', players: '1 player', time: '5 min', icon: '🎡', color: 'rose', description: 'Pick a number or a color and spin the single-zero wheel.', status: 'Play now', gated: true },
   { id: 'slots', title: 'Slots', category: 'Casino', players: '1 player', time: '1 min', icon: '🎰', color: 'yellow', description: 'Spin three reels and match symbols for virtual-chip payouts.', status: 'Play now', gated: true },
   { id: 'baccarat', title: 'Baccarat', category: 'Casino', players: '1 player', time: '3 min', icon: '🂠', color: 'purple', description: 'Bet on Player, Banker, or Tie in a classic Punto Banco hand.', status: 'Play now', gated: true },
@@ -167,6 +176,14 @@ const state = {
   onlinePeers: {},
   yahtzee: null,
   casinoGame: null,
+  pokerGame: null,
+  pokerHostState: null,
+  pokerPrivateCards: [],
+  pokerRoomId: null,
+  pokerRoomInviteId: null,
+  pokerPlayerId: null,
+  pokerRoomHost: false,
+  pokerRoomStatus: '',
   casinoBalance: 1000,
   casinoDebt: 0,
   casinoBalanceReady: false,
@@ -184,6 +201,11 @@ let tycoonBotTimer = null;
 let tycoonWriteQueue = Promise.resolve();
 let casinoBalanceUid = null;
 let casinoWriteQueue = Promise.resolve();
+let pokerUnsubscribers = [];
+let pokerWriteQueue = Promise.resolve();
+let pokerActionQueue = Promise.resolve();
+let pokerBotTimer = null;
+let pokerPrivateListenerKey = null;
 
 function render() {
   const accountUser = state.user && !state.user.isAnonymous;
@@ -287,6 +309,7 @@ function renderCasinoGame(game) {
   if (game.id === 'slots') return renderSlots();
   if (game.id === 'baccarat') return renderBaccarat();
   if (game.id === 'craps') return renderCraps();
+  if (game.id === 'poker') return renderPokerNight();
   return `<div class="casino-coming-soon"><span class="game-emoji ${game.color}">${game.icon}</span><h2>${game.title}</h2><p>This casino game is coming soon. Choose another tab to keep playing.</p></div>`;
 }
 
@@ -337,6 +360,48 @@ function renderCraps() {
     <div class="craps-table"><div class="craps-dice" aria-label="Dice result">${craps.dice.map((die) => `<span>${die ? ['⚀', '⚁', '⚂', '⚃', '⚄', '⚅'][die - 1] : '–'}</span>`).join('')}</div><div class="craps-point"><span>${craps.active ? 'POINT' : 'PASS LINE'}</span><b>${craps.active ? craps.point : 'COME-OUT ROLL'}</b></div><p class="casino-result" role="status">${escapeHtml(craps.message)}</p>
       <div class="casino-action-row">${renderCasinoBetControl(craps, craps.active)}<button class="button button-primary" data-action="roll-craps" ${!craps.active && state.casinoBalance < craps.bet ? 'disabled' : ''}>${craps.active ? `Roll for ${craps.point}` : 'Roll dice'}</button></div>
     </div>`;
+}
+
+function renderPokerNight() {
+  const game = state.pokerGame;
+  if (state.pokerRoomInviteId && !game && !state.pokerRoomId) {
+    return `<div class="poker-lobby"><div class="eyebrow">YOU’RE INVITED</div><h2>Join Poker Night</h2><p>Enter a name to take a seat at this Texas Hold’em table.</p><form id="join-poker-room-form" class="join-room-form"><label for="join-poker-name">Your player name</label><input id="join-poker-name" name="name" maxlength="20" placeholder="e.g. Alex" autocomplete="nickname" required><button class="button button-primary" type="submit">Join table ${icon('arrow', 15)}</button></form><p class="room-wait-message">${escapeHtml(state.pokerRoomStatus)}</p></div>`;
+  }
+  if (!game) {
+    if (state.pokerRoomId) {
+      return `<div class="poker-lobby"><div class="eyebrow">POKER NIGHT</div><h2>Connecting to table…</h2><p>${escapeHtml(state.pokerRoomStatus || 'Waiting for the host.')}</p></div>`;
+    }
+    return `<div class="poker-lobby"><div class="eyebrow">TEXAS HOLD’EM · 2–8 SEATS</div><h2>Join the table.</h2><p>Create an invite-only online table for friends. Start when everyone is ready; bots fill any empty seats. Each player gets 1,000 free tournament chips, separate from casino credits.</p><button class="button button-primary" data-action="create-poker-room" ${!isFirebaseConfigured ? 'disabled title="Configure Firebase to enable online rooms"' : ''}>Create online table ${icon('arrow', 15)}</button>${state.pokerRoomStatus ? `<p class="room-wait-message">${escapeHtml(state.pokerRoomStatus)}</p>` : ''}</div>`;
+  }
+
+  const mine = game.players.find((player) => player.id === state.pokerPlayerId);
+  const currentPlayer = game.players.find((player) => player.id === game.turnId);
+  const privateCards = game.showdownHands?.[state.pokerPlayerId] ?? state.pokerPrivateCards;
+  const toCall = mine ? Math.max(0, game.currentBet - mine.roundBet) : 0;
+  const maxTotal = mine ? mine.roundBet + mine.stack : 0;
+  const minRaise = getPokerMinimumRaise(game);
+  const myTurn = game.status === 'playing' && game.turnId === state.pokerPlayerId;
+  const canRaise = myTurn && game.canRaise.includes(state.pokerPlayerId) && maxTotal > game.currentBet;
+  const tableCards = (cards) => cards.map((card) => `<span class="poker-card ${card.suit === '♥' || card.suit === '♦' ? 'red-card' : ''}">${cardLabel(card)}</span>`).join('');
+  const shownCommunity = tableCards(game.community);
+  const ownCards = tableCards(privateCards);
+  const players = game.players.map((player) => {
+    const revealed = game.showdownHands?.[player.id];
+    const cards = player.folded ? 'Folded' : revealed ? tableCards(revealed) : player.id === state.pokerPlayerId ? ownCards : '<span class="poker-card-back">🂠 🂠</span>';
+    return `<div class="poker-seat ${player.id === game.turnId ? 'active' : ''} ${player.folded ? 'folded' : ''}"><b>${escapeHtml(player.name)}${player.id === state.pokerPlayerId ? ' (you)' : ''}</b><span>${player.kind === 'bot' ? 'Bot' : 'Player'} · 🪙 ${player.stack.toLocaleString()}</span><div class="poker-seat-cards">${cards || 'Cards dealt at hand start'}</div><small>${player.allIn ? 'All-in' : player.roundBet ? `Bet 🪙 ${player.roundBet}` : ''}</small></div>`;
+  }).join('');
+  const lobby = game.status === 'waiting'
+    ? `<div class="poker-lobby"><div class="eyebrow">INVITE FRIENDS</div><h2>Table is open</h2><p>Share the invite and start when your friends have joined. Empty seats fill with bots when the game begins.</p><div class="poker-lobby-actions"><button class="button button-outline" data-action="copy-poker-invite">${icon('users', 15)} Copy invite link</button>${state.pokerRoomHost ? `<button class="button button-primary" data-action="start-poker-table">Start with bots ${icon('arrow', 15)}</button>` : ''}<button class="skip-buy" data-action="leave-poker-room">Leave table</button></div><p class="room-wait-message">${escapeHtml(state.pokerRoomStatus || 'Waiting for players…')}</p></div>`
+    : '';
+  const actions = myTurn
+    ? `<div class="poker-actions"><button class="button button-outline" data-action="poker-fold">Fold</button><button class="button button-outline" data-action="${toCall ? 'poker-call' : 'poker-check'}">${toCall ? `Call 🪙 ${Math.min(toCall, mine.stack)}` : 'Check'}</button>${canRaise && minRaise <= maxTotal ? `<button class="button button-outline" data-action="poker-raise" data-amount="${minRaise}">Raise to 🪙 ${minRaise}</button>` : ''}${canRaise && maxTotal > game.currentBet ? `<button class="button button-primary" data-action="poker-all-in">All-in · 🪙 ${mine.stack}</button>` : ''}</div>`
+    : game.status === 'playing'
+      ? `<p class="room-wait-message">${currentPlayer ? `${escapeHtml(currentPlayer.name)} is ${currentPlayer.kind === 'bot' ? 'thinking' : 'to act'}…` : 'Waiting for the next action…'}</p>`
+      : '';
+  const nextHand = game.status === 'between-hands' && state.pokerRoomHost
+    ? '<button class="button button-primary" data-action="next-poker-hand">Deal next hand</button>'
+    : '';
+  return `<div class="poker-room-banner"><div><span class="room-status-dot"></span><b>Online Hold’em</b><span>Hand ${game.handNumber} · ${game.status === 'waiting' ? 'Lobby' : game.status === 'complete' ? 'Tournament complete' : game.street}</span></div><button class="button button-outline button-small" data-action="copy-poker-invite">${icon('users', 14)} Invite</button><button class="skip-buy" data-action="leave-poker-room">Leave</button><span class="room-status-copy">${escapeHtml(state.pokerRoomStatus)}</span></div>${lobby}<div class="poker-table"><div class="poker-table-head"><span>${game.street === 'waiting' ? 'WAITING FOR HOST' : game.street.toUpperCase()}</span><b>POT 🪙 ${game.pot.toLocaleString()}</b></div><div class="poker-community">${shownCommunity || '<span class="poker-card-placeholder">Community cards appear here</span>'}</div><p class="poker-message">${escapeHtml(game.message)}</p><div class="poker-seats">${players}</div><div class="poker-player-area"><span class="eyebrow">${myTurn ? 'YOUR TURN' : mine ? 'YOUR HAND' : 'TABLE'}</span><div class="poker-own-cards">${ownCards || '<span class="poker-card-placeholder">Your hole cards appear when the hand starts.</span>'}</div>${actions}${nextHand}${game.status === 'complete' ? '<p class="room-wait-message">Tournament complete.</p>' : ''}</div></div>${game.status !== 'waiting' ? '<p class="casino-disclaimer">Free table chips only. Poker stacks never change your casino balance.</p>' : ''}`;
 }
 
 function renderCasinoBetControl(gameState, locked = false) {
@@ -1145,6 +1210,11 @@ function bindEvents() {
     const formData = new FormData(event.currentTarget);
     joinTycoonRoom(state.roomInviteId, String(formData.get('name') ?? '').trim());
   });
+  app.querySelector('#join-poker-room-form')?.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const formData = new FormData(event.currentTarget);
+    joinPokerRoom(state.pokerRoomInviteId, String(formData.get('name') ?? '').trim());
+  });
   bindPoolCanvas();
 }
 
@@ -1219,6 +1289,16 @@ function onAction(button) {
   if (action === 'create-room') return createTycoonRoom();
   if (action === 'copy-invite') return copyRoomInvite();
   if (action === 'leave-room') return leaveTycoonRoom();
+  if (action === 'create-poker-room') return createPokerRoom();
+  if (action === 'copy-poker-invite') return copyPokerInvite();
+  if (action === 'leave-poker-room') return leavePokerRoom();
+  if (action === 'start-poker-table') return startPokerTable();
+  if (action === 'next-poker-hand') return startPokerTable();
+  if (action === 'poker-fold') return submitPokerMove('fold');
+  if (action === 'poker-check') return submitPokerMove('check');
+  if (action === 'poker-call') return submitPokerMove('call');
+  if (action === 'poker-raise') return submitPokerMove('raise', Number(button.dataset.amount));
+  if (action === 'poker-all-in') return submitPokerMove('all-in');
   if (action === 'retry-casino-balance') return loadCasinoBalance(state.user);
   if (action === 'select-casino-game') state.casinoGame = button.dataset.game;
   if (action === 'choose-casino-game') state.casinoGame = null;
