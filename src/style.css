@@ -206,21 +206,37 @@ h1, h2, h3, p { margin-top: 0; }
 .poker-room-banner > div { display: flex; align-items: center; gap: 8px; margin-right: auto; }
 .poker-room-banner > div > span:last-child { color: #748176; font-size: 9px; text-transform: capitalize; }
 .poker-room-banner .room-status-copy { flex-basis: 100%; }
-.poker-table { padding: 18px; border: 1px solid #e2e8df; border-radius: 13px; background: #f8faf6; }
-.poker-table-head { display: flex; align-items: center; justify-content: space-between; color: #718077; font-size: 9px; font-weight: 700; letter-spacing: .8px; }
-.poker-table-head b { color: #315d48; font-size: 11px; letter-spacing: 0; }
-.poker-community { min-height: 82px; display: flex; justify-content: center; align-items: center; gap: 7px; margin: 14px 0 8px; padding: 10px; border-radius: 10px; background: #e8eee6; }
+.poker-table { display: grid; gap: 16px; }
+.poker-felt.blackjack-table { min-height: 500px; display: block; padding: 0; border-radius: 220px / 50%; }
+.poker-pot { position: absolute; z-index: 2; top: 30%; left: 50%; display: grid; justify-items: center; gap: 3px; transform: translateX(-50%); color: #f3dfb2; }
+.poker-pot span { font-size: 8px; font-weight: 700; letter-spacing: 1px; }
+.poker-pot b { font-size: 14px; }
+.poker-community { position: absolute; z-index: 2; top: 49%; left: 50%; min-height: 0; display: flex; justify-content: center; align-items: center; gap: 7px; margin: 0; padding: 0; transform: translate(-50%, -50%); background: transparent; }
 .poker-card { width: 43px; height: 60px; display: grid; place-items: center; border: 1px solid #e1e4dc; border-radius: 6px; background: #fff; color: #303733; box-shadow: 0 2px 3px #16201816; font-family: Manrope,sans-serif; font-size: 14px; font-weight: 800; }
 .poker-card.red-card { color: #bd4d46; }
 .poker-card-back { color: #7e688e; font-size: 19px; letter-spacing: -5px; }
 .poker-card-placeholder { color: #8d978e; font-size: 9px; }
-.poker-message { margin: 0 0 14px; color: #526357; font-size: 10px; text-align: center; }
-.poker-seats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
-.poker-seat { min-width: 0; display: grid; gap: 5px; padding: 10px; border: 1px solid #e3e8e1; border-radius: 9px; background: white; }
-.poker-seat.active { border-color: #5b8c70; box-shadow: 0 0 0 2px #5b8c701c; }
+.poker-message { position: absolute; z-index: 2; top: 66%; left: 50%; width: min(60%, 440px); margin: 0; transform: translateX(-50%); color: #f3dfb2; font-size: 10px; text-align: center; }
+.poker-seats { position: absolute; z-index: 3; inset: 0; pointer-events: none; }
+.poker-seat-position { position: absolute; width: clamp(108px, 17%, 145px); display: grid; justify-items: center; }
+.seat-position-1 { top: 8%; left: 23%; }
+.seat-position-2 { top: 8%; left: 50%; transform: translateX(-50%); }
+.seat-position-3 { top: 8%; right: 23%; }
+.seat-position-4 { top: 50%; right: 2%; transform: translateY(-50%); }
+.seat-position-5 { right: 23%; bottom: 8%; }
+.seat-position-6 { bottom: 8%; left: 50%; transform: translateX(-50%); }
+.seat-position-7 { bottom: 8%; left: 23%; }
+.seat-position-8 { top: 50%; left: 2%; transform: translateY(-50%); }
+.poker-seat-bet { position: absolute; display: grid; place-items: center; min-width: 48px; padding: 4px 7px; border: 1px solid #e5c785; border-radius: 999px; background: #174b39; color: #f6dea4; box-shadow: 0 2px 6px #102e2455; font-size: 9px; font-weight: 800; white-space: nowrap; }
+.seat-position-1 .poker-seat-bet, .seat-position-2 .poker-seat-bet, .seat-position-3 .poker-seat-bet { bottom: -19px; }
+.seat-position-4 .poker-seat-bet { top: 50%; left: -53px; transform: translateY(-50%); }
+.seat-position-5 .poker-seat-bet, .seat-position-6 .poker-seat-bet, .seat-position-7 .poker-seat-bet { top: -19px; }
+.seat-position-8 .poker-seat-bet { top: 50%; right: -53px; transform: translateY(-50%); }
+.poker-seat { min-width: 0; width: 100%; display: grid; justify-items: center; gap: 4px; padding: 8px; border: 1px solid #ffffff59; border-radius: 9px; background: #174d3cdb; color: white; text-align: center; }
+.poker-seat.active { border-color: #f4d184; box-shadow: 0 0 0 2px #f4d18455; }
 .poker-seat.folded { opacity: .63; }
-.poker-seat > b { overflow: hidden; color: #34443a; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
-.poker-seat > span, .poker-seat > small { color: #818a82; font-size: 8px; }
+.poker-seat > b { max-width: 100%; overflow: hidden; color: #fff; font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
+.poker-seat > span, .poker-seat > small { color: #d3e2d9; font-size: 7px; }
 .poker-seat-cards { min-height: 21px; display: flex; align-items: center; gap: 4px; }
 .poker-seat-cards .poker-card { width: 25px; height: 34px; border-radius: 4px; font-size: 9px; }
 .poker-player-area { display: grid; justify-items: center; gap: 9px; margin-top: 16px; padding-top: 14px; border-top: 1px solid #e4e9e1; }
@@ -241,6 +257,7 @@ h1, h2, h3, p { margin-top: 0; }
 .casino-game-title span { color: var(--green); }
 .casino-game-description { margin: 0 0 18px; color: #788078; font-size: 10px; line-height: 1.6; }
 .casino-game-content .blackjack-table { min-height: 370px; }
+.casino-game-content .poker-felt.blackjack-table { min-height: 500px; }
 .casino-game-content .blackjack-controls { padding-bottom: 0; }
 .casino-action-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 17px; }
 .casino-choice-row { display: flex; flex-wrap: wrap; gap: 7px; }
@@ -493,8 +510,19 @@ h1, h2, h3, p { margin-top: 0; }
   .casino-loan-action small { text-align: left; }
   .casino-picker-grid { grid-template-columns: 1fr; }
   .casino-picker-card { padding: 10px; }
-  .poker-seats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .poker-table { padding: 12px; }
+  .poker-felt.blackjack-table { min-height: 560px; border-radius: 110px; }
+  .poker-pot { top: 25%; }
+  .poker-seat-position { width: clamp(82px, 27%, 108px); }
+  .seat-position-1 { top: 7%; left: 8%; }
+  .seat-position-2 { top: 7%; left: 50%; }
+  .seat-position-3 { top: 7%; right: 8%; }
+  .seat-position-5 { right: 8%; bottom: 7%; }
+  .seat-position-6 { bottom: 7%; }
+  .seat-position-7 { bottom: 7%; left: 8%; }
+  .seat-position-4 { right: 1%; }
+  .seat-position-8 { left: 1%; }
+  .poker-community .poker-card { width: clamp(28px, 8vw, 38px); height: clamp(42px, 12vw, 54px); }
   .poker-lobby { padding: 14px; }
   .poker-room-banner > div { flex-basis: 100%; }
   .casino-game-nav { margin-right: -17px; padding-bottom: 4px; }
@@ -502,6 +530,7 @@ h1, h2, h3, p { margin-top: 0; }
   .casino-game-content { padding: 17px 13px; }
   .casino-game-title { font-size: 20px; }
   .casino-game-content .blackjack-table { min-height: 335px; }
+  .casino-game-content .poker-felt.blackjack-table { min-height: 560px; }
   .roulette-layout { grid-template-columns: 1fr; gap: 19px; }
   .roulette-wheel { width: 150px; height: 150px; margin: 0 auto; }
   .casino-action-row { align-items: stretch; flex-wrap: wrap; }
