@@ -174,6 +174,9 @@ const state = {
   roomHost: false,
   roomStatus: '',
   onlinePeers: {},
+  boardRoom: null,
+  boardRoomInviteId: null,
+  boardRoomStatus: '',
   yahtzee: null,
   casinoGame: null,
   pokerGame: null,
@@ -206,6 +209,9 @@ let pokerWriteQueue = Promise.resolve();
 let pokerActionQueue = Promise.resolve();
 let pokerBotTimer = null;
 let pokerPrivateListenerKey = null;
+let boardRoomUnsubscribers = [];
+let boardRoomWriteQueue = Promise.resolve();
+let boardRoomActionQueue = Promise.resolve();
 
 function render() {
   const accountUser = state.user && !state.user.isAnonymous;
@@ -421,6 +427,7 @@ function renderCasinoBetControl(gameState, locked = false) {
 }
 
 function renderGame() {
+  if (state.boardRoomInviteId && !state.boardRoom) return renderBoardRoomJoin();
   if (state.game === 'tycoon') return renderTycoon();
   if (state.game === 'yahtzee') return renderYahtzee();
   if (state.game === 'chess') return renderChess();
@@ -430,13 +437,28 @@ function renderGame() {
   return `<section class="coming-soon"><button class="back-link" data-page="boards">← Back to games</button><div class="game-emoji lavender">${game?.icon ?? '🎲'}</div><h1>${game?.title ?? 'Game'}</h1><p>This game is on its way. In the meantime, try Property Tycoon or Yahtzee.</p><button class="button button-primary" data-action="start-game" data-game="tycoon">Play Property Tycoon</button></section>`;
 }
 
+function renderBoardRoomPanel() {
+  const room = state.boardRoom;
+  if (room) {
+    return `<div class="room-banner"><div><span class="room-status-dot"></span><b>Online ${escapeHtml(games.find((game) => game.id === room.gameId)?.title ?? 'game')} room</b><span>${room.players.length} player${room.players.length === 1 ? '' : 's'}</span></div><button class="button button-outline button-small" data-action="copy-board-invite">${icon('users', 14)} Copy invite link</button><button class="skip-buy" data-action="leave-board-room">Leave room</button><span class="room-code">${escapeHtml(room.id)}</span><span class="room-status-copy">${escapeHtml(state.boardRoomStatus || room.players.map((player) => player.name).join(' · '))}</span></div>`;
+  }
+  return `<div class="online-prompt"><span class="online-prompt-icon">${icon('users', 20)}</span><div><b>Want to play with a friend?</b><span>Create an invite room and share the link. Everyone can play from their own device.</span></div><button class="button button-outline button-small" data-action="create-board-room" ${!isFirebaseConfigured ? 'disabled title="Configure Firebase to enable online rooms"' : ''}>Create online room ${icon('arrow', 14)}</button></div>${!isFirebaseConfigured ? '<p class="online-config-note">Online rooms need Firebase configured in <code>.env</code>.</p>' : ''}`;
+}
+
+function renderBoardRoomJoin() {
+  const game = games.find((item) => item.id === state.game);
+  return `<section class="coming-soon room-join"><button class="back-link" data-page="boards">← Back to games</button><div class="game-emoji ${game?.color ?? 'mint'}">${game?.icon ?? '🎲'}</div><div class="eyebrow">YOU’RE INVITED</div><h1>Join ${escapeHtml(game?.title ?? 'game')}</h1><p>Enter your name to join the room. A Firebase connection is needed to play online.</p><form id="join-board-room-form" class="join-room-form"><label for="join-board-room-name">Your player name</label><input id="join-board-room-name" name="name" maxlength="20" placeholder="e.g. Alex" autocomplete="nickname" required ${!isFirebaseConfigured ? 'disabled' : ''}><button class="button button-primary" type="submit" ${!isFirebaseConfigured ? 'disabled' : ''}>Join game ${icon('arrow', 15)}</button></form>${!isFirebaseConfigured ? '<div class="config-notice"><b>Online play isn’t connected yet</b><span>The room invite will work after the owner configures Firebase Auth and Realtime Database. See the setup steps in README.</span></div>' : ''}<p class="room-wait-message">${escapeHtml(state.boardRoomStatus)}</p></section>`;
+}
+
 function renderChess() {
   const game = state.chess ?? new Chess();
   const board = game.board();
   const legalMoves = state.chessSelected
     ? game.moves({ square: state.chessSelected, verbose: true })
     : [];
-  let status = state.chessMessage || `${game.turn() === 'w' ? 'White' : 'Black'} to move.`;
+  const chessPlayers = state.boardRoom?.players ?? [];
+  const sideToMove = game.turn() === 'w' ? 0 : 1;
+  let status = state.chessMessage || `${chessPlayers[sideToMove]?.name ?? (game.turn() === 'w' ? 'White' : 'Black')} to move.`;
   if (game.isCheckmate()) status = `Checkmate — ${game.turn() === 'w' ? 'Black' : 'White'} wins!`;
   else if (game.isStalemate()) status = 'Stalemate — the game is a draw.';
   else if (game.isDraw()) status = 'Draw.';
@@ -449,20 +471,26 @@ function renderChess() {
     const checkedKing = piece?.type === 'k' && piece.color === game.turn() && game.isCheck();
     return `<button class="chess-square ${(row + col) % 2 ? 'dark' : 'light'} ${isSelected ? 'selected' : ''} ${destination ? 'legal-move' : ''} ${checkedKing ? 'checked-king' : ''}" data-action="chess-square" data-square="${square}" aria-label="${square}${piece ? ` ${piece.color === 'w' ? 'white' : 'black'} ${piece.type}` : ''}">${piece ? `<span class="chess-piece ${piece.color === 'w' ? 'white-piece' : 'black-piece'}">${pieceGlyphs[piece.color + piece.type]}</span>` : ''}${destination && !piece ? '<span class="move-dot"></span>' : ''}${row === 7 ? `<span class="file-label">${'abcdefgh'[col]}</span>` : ''}${col === 0 ? `<span class="rank-label">${8 - row}</span>` : ''}</button>`;
   })).join('');
-  return `<section class="game-page"><div class="game-page-head"><div><button class="back-link" data-page="boards">← Back to games</button><div class="eyebrow">CLASSIC STRATEGY</div><h1>Chess</h1><p>Two players, one board. Select a piece, then a highlighted square.</p></div><div class="game-stats"><span>TO MOVE</span><b>${game.turn() === 'w' ? '♙ White' : '♟ Black'}</b><small>${game.history().length} half-moves played</small></div></div><div class="chess-layout"><div class="chess-board" role="grid" aria-label="Chess board">${squares}</div><aside class="chess-side"><div class="turn-card"><div class="eyebrow">GAME STATUS</div><h2>${game.isGameOver() ? 'Game over.' : 'Your move.'}</h2><p>${escapeHtml(status)}</p><button class="button button-primary full-button" data-action="new-chess">New game</button><div class="turn-note">Local two-player chess. Pawns reaching the last rank promote to a queen.</div></div></aside></div></section>`;
+  return `<section class="game-page"><div class="game-page-head"><div><button class="back-link" data-page="boards">← Back to games</button><div class="eyebrow">CLASSIC STRATEGY</div><h1>Chess</h1><p>Two players, one board. Select a piece, then a highlighted square.</p></div><div class="game-stats"><span>TO MOVE</span><b>${game.turn() === 'w' ? '♙ White' : '♟ Black'}</b><small>${game.history().length} half-moves played</small></div></div>${renderBoardRoomPanel()}<div class="chess-layout"><div class="chess-board" role="grid" aria-label="Chess board">${squares}</div><aside class="chess-side"><div class="turn-card"><div class="eyebrow">GAME STATUS</div><h2>${game.isGameOver() ? 'Game over.' : 'Your move.'}</h2><p>${escapeHtml(status)}</p><button class="button button-primary full-button" data-action="new-chess">New game</button><div class="turn-note">${state.boardRoom ? 'Make a move when it is your side’s turn. Your friend will see the board update.' : 'Local two-player chess. Pawns reaching the last rank promote to a queen.'}</div></div></aside></div></section>`;
 }
 
 function moveChessSquare(square) {
   const game = state.chess;
   if (!game || game.isGameOver()) return;
+  const turnIndex = game.turn() === 'w' ? 0 : 1;
+  if (!canUseBoardRoomTurn(turnIndex)) return;
   if (state.chessSelected) {
     const legalMove = game.moves({ square: state.chessSelected, verbose: true }).find((move) => move.to === square);
     if (legalMove) {
-      try {
-        game.move({ from: state.chessSelected, to: square, promotion: 'q' });
-        state.chessMessage = game.isCheckmate() ? 'Checkmate!' : game.isCheck() ? 'Check!' : '';
-      } catch {
-        state.chessMessage = 'That move is not legal.';
+      if (state.boardRoom) {
+        performBoardGameAction({ type: 'chess-move', from: state.chessSelected, to: square });
+      } else {
+        try {
+          game.move({ from: state.chessSelected, to: square, promotion: 'q' });
+          state.chessMessage = game.isCheckmate() ? 'Checkmate!' : game.isCheck() ? 'Check!' : '';
+        } catch {
+          state.chessMessage = 'That move is not legal.';
+        }
       }
       state.chessSelected = null;
       return;
@@ -543,7 +571,7 @@ function renderCheckers() {
     return `<button class="checkers-square ${(row + col) % 2 ? 'checkers-dark' : 'checkers-light'} ${selected ? 'selected' : ''} ${target ? 'legal-move' : ''}" data-action="checkers-square" data-row="${row}" data-col="${col}" aria-label="Row ${8 - row}, column ${col + 1}">${piece ? `<span class="checker-piece ${piece.toLowerCase() === 'r' ? 'red-checker' : 'black-checker'} ${piece === piece.toUpperCase() ? 'king' : ''}">${glyph[piece]}</span>` : ''}${target && !piece ? '<span class="move-dot"></span>' : ''}${canSelect && !game.finished && !piece ? '<span class="select-hint"></span>' : ''}</button>`;
   })).join('');
   const turnName = game.turn === 'r' ? 'Red' : 'Black';
-  return `<section class="game-page"><div class="game-page-head"><div><button class="back-link" data-page="boards">← Back to games</button><div class="eyebrow">CLASSIC STRATEGY</div><h1>Checkers</h1><p>Move diagonally, jump to capture, and crown kings at the far edge.</p></div><div class="game-stats"><span>TO MOVE</span><b>${game.turn === 'r' ? '🔴 Red' : '⚫ Black'}</b><small>Local two-player game</small></div></div><div class="chess-layout"><div class="checkers-board" role="grid" aria-label="Checkers board">${cells}</div><aside class="chess-side"><div class="turn-card"><div class="eyebrow">GAME STATUS</div><h2>${game.finished ? 'Game over.' : `${turnName} to move.`}</h2><p>${escapeHtml(game.message)}</p><button class="button button-primary full-button" data-action="new-checkers">New game</button><div class="turn-note">Captures are mandatory. Chain jumps continue with the same piece. Crowned kings move both ways.</div></div></aside></div></section>`;
+  return `<section class="game-page"><div class="game-page-head"><div><button class="back-link" data-page="boards">← Back to games</button><div class="eyebrow">CLASSIC STRATEGY</div><h1>Checkers</h1><p>Move diagonally, jump to capture, and crown kings at the far edge.</p></div><div class="game-stats"><span>TO MOVE</span><b>${game.turn === 'r' ? '🔴 Red' : '⚫ Black'}</b><small>${state.boardRoom ? `${state.boardRoom.players[game.turn === 'r' ? 0 : 1]?.name ?? 'Waiting for player'}` : 'Local two-player game'}</small></div></div>${renderBoardRoomPanel()}<div class="chess-layout"><div class="checkers-board" role="grid" aria-label="Checkers board">${cells}</div><aside class="chess-side"><div class="turn-card"><div class="eyebrow">GAME STATUS</div><h2>${game.finished ? 'Game over.' : `${turnName} to move.`}</h2><p>${escapeHtml(game.message)}</p><button class="button button-primary full-button" data-action="new-checkers">New game</button><div class="turn-note">Captures are mandatory. Chain jumps continue with the same piece. Crowned kings move both ways.</div></div></aside></div></section>`;
 }
 
 function moveCheckersSquare(row, col) {
@@ -607,7 +635,7 @@ function renderPool() {
   const game = state.pool ?? createPool();
   const playerName = game.winner ? `Player ${game.winner + 1} wins!` : `Player ${game.turn + 1}’s turn`;
   const groups = game.groups.map((group) => group === 'solids' ? 'Solids' : group === 'stripes' ? 'Stripes' : '—');
-  return `<section class="game-page"><div class="game-page-head"><div><button class="back-link" data-page="boards">← Back to games</button><div class="eyebrow">AIM, SHOOT, AND SINK</div><h1>Pool</h1><p>Two-player 8-ball. Pull back from the cue ball and release to shoot.</p></div><div class="game-stats"><span>AT THE TABLE</span><b>${escapeHtml(playerName)}</b><small>P1 ${groups[0]} · P2 ${groups[1]}</small></div></div><div class="pool-layout"><div class="pool-table-wrap"><canvas id="pool-canvas" class="pool-canvas" width="760" height="400" aria-label="Pool table; drag from the cue ball to aim and shoot"></canvas></div><aside class="chess-side"><div class="turn-card"><div class="eyebrow">8-BALL</div><h2>${escapeHtml(playerName)}</h2><p>${escapeHtml(game.message)}</p><button class="button button-primary full-button" data-action="new-pool">New game</button><div class="turn-note">Pocket a solid or stripe to claim that group. Clear yours, then sink the 8 ball to win. Scratching the cue ball hands over the turn.</div></div></aside></div><p class="pool-hint">On mobile, drag from the cue ball to set your aim and power.</p></section>`;
+  return `<section class="game-page"><div class="game-page-head"><div><button class="back-link" data-page="boards">← Back to games</button><div class="eyebrow">AIM, SHOOT, AND SINK</div><h1>Pool</h1><p>Two-player 8-ball. Pull back from the cue ball and release to shoot.</p></div><div class="game-stats"><span>AT THE TABLE</span><b>${escapeHtml(playerName)}</b><small>${state.boardRoom?.players[game.turn]?.name ?? `Player ${game.turn + 1}`} · P1 ${groups[0]} · P2 ${groups[1]}</small></div></div>${renderBoardRoomPanel()}<div class="pool-layout"><div class="pool-table-wrap"><canvas id="pool-canvas" class="pool-canvas" width="760" height="400" aria-label="Pool table; drag from the cue ball to aim and shoot"></canvas></div><aside class="chess-side"><div class="turn-card"><div class="eyebrow">8-BALL</div><h2>${escapeHtml(playerName)}</h2><p>${escapeHtml(game.message)}</p><button class="button button-primary full-button" data-action="new-pool">New game</button><div class="turn-note">Pocket a solid or stripe to claim that group. Clear yours, then sink the 8 ball to win. Scratching the cue ball hands over the turn.</div></div></aside></div><p class="pool-hint">On mobile, drag from the cue ball to set your aim and power.</p></section>`;
 }
 
 function bindPoolCanvas() {
@@ -620,7 +648,7 @@ function bindPoolCanvas() {
     return { x: (event.clientX - bounds.left) * canvas.width / bounds.width, y: (event.clientY - bounds.top) * canvas.height / bounds.height };
   };
   canvas.addEventListener('pointerdown', (event) => {
-    if (game.moving || game.winner !== null) return;
+    if (game.moving || game.winner !== null || !canUseBoardRoomTurn(game.turn)) return;
     game.aiming = true;
     game.aimPoint = pointFromEvent(event);
     canvas.setPointerCapture(event.pointerId);
@@ -635,7 +663,9 @@ function bindPoolCanvas() {
     if (!game.aiming) return;
     game.aiming = false;
     const point = pointFromEvent(event);
-    shootPool(game, point, canvas);
+    game.aimPoint = null;
+    if (state.boardRoom) performBoardGameAction({ type: 'pool-shot', point });
+    else shootPool(game, point, canvas);
   });
   canvas.addEventListener('pointercancel', () => {
     game.aiming = false;
@@ -834,6 +864,7 @@ function finishPoolShot(game, potted, scratched) {
     }
   }
   render();
+  publishBoardRoomSnapshot();
 }
 
 function renderTycoon() {
@@ -864,7 +895,12 @@ function renderTycoonJoin() {
 function renderYahtzee() {
   const game = state.yahtzee ?? createYahtzee();
   const categories = ['Ones', 'Twos', 'Threes', 'Fours', 'Fives', 'Sixes', 'Three of a kind', 'Four of a kind', 'Full house', 'Small straight', 'Large straight', 'Chance', 'Yahtzee'];
-  return `<section class="game-page"><div class="game-page-head"><div><button class="back-link" data-page="boards">← Back to games</button><div class="eyebrow">A CLASSIC DICE CHALLENGE</div><h1>Yahtzee</h1><p>Three rolls to make your best hand. Choose one score each turn.</p></div><div class="game-stats"><span>TOTAL SCORE</span><b>🎲 ${Object.values(game.scores).reduce((sum, score) => sum + score, 0)}</b><small>Turn ${game.turn} of 13 · Rolls left: ${3 - game.rolls}</small></div></div><div class="yahtzee-layout"><div class="yahtzee-play"><div class="dice-row">${game.dice.map((die, index) => `<button class="die ${game.held.includes(index) ? 'held' : ''} ${game.rolls ? '' : 'empty-die'}" data-action="hold-die" data-index="${index}" aria-label="${game.held.includes(index) ? 'Unhold' : 'Hold'} die ${index + 1}">${game.dice.length ? die : '·'}</button>`).join('')}</div><p class="dice-hint">${game.dice.length ? 'Tap dice to hold them between rolls.' : 'Roll to get your first five dice.'}</p><button class="button button-primary" data-action="yahtzee-roll" ${game.rolls >= 3 || game.finished ? 'disabled' : ''}>${icon('dice', 17)} ${game.rolls ? 'Roll again' : 'Roll dice'}</button><p class="yahtzee-message">${escapeHtml(game.message)}</p></div><div class="scorecard"><div class="scorecard-title"><b>Scorecard</b><span>${Object.values(game.scores).reduce((sum, score) => sum + score, 0)} pts</span></div>${categories.map((category) => `<button class="score-row ${game.scores[category] !== undefined ? 'scored' : ''}" data-action="score-category" data-category="${category}" ${game.scores[category] !== undefined || !game.dice.length || game.finished ? 'disabled' : ''}><span>${category}</span><b>${game.scores[category] !== undefined ? game.scores[category] : scoreFor(game.dice, category)}</b></button>`).join('')}${game.finished ? '<div class="finished-note">Game complete! Start a new game to play again.</div>' : ''}<button class="new-game-link" data-action="new-yahtzee">Start a new game</button></div></div></section>`;
+  const onlineRoom = state.boardRoom?.gameId === 'yahtzee' ? state.boardRoom : null;
+  const activePlayer = onlineRoom?.players[game.turnIndex];
+  const scores = onlineRoom ? (game.playerScores?.[state.playerId] ?? {}) : game.scores;
+  const total = Object.values(scores).reduce((sum, score) => sum + score, 0);
+  const myTurn = !onlineRoom || activePlayer?.id === state.playerId;
+  return `<section class="game-page"><div class="game-page-head"><div><button class="back-link" data-page="boards">← Back to games</button><div class="eyebrow">A CLASSIC DICE CHALLENGE</div><h1>Yahtzee</h1><p>Three rolls to make your best hand. Choose one score each turn.</p></div><div class="game-stats"><span>${onlineRoom ? 'YOUR SCORE' : 'TOTAL SCORE'}</span><b>🎲 ${total}</b><small>${onlineRoom ? `${activePlayer?.name ?? 'Waiting for player'}’s turn` : `Turn ${game.turn} of 13`} · Rolls left: ${3 - game.rolls}</small></div></div>${renderBoardRoomPanel()}<div class="yahtzee-layout"><div class="yahtzee-play"><div class="dice-row">${game.dice.map((die, index) => `<button class="die ${game.held.includes(index) ? 'held' : ''} ${game.rolls ? '' : 'empty-die'}" data-action="hold-die" data-index="${index}" aria-label="${game.held.includes(index) ? 'Unhold' : 'Hold'} die ${index + 1}" ${!myTurn ? 'disabled' : ''}>${game.dice.length ? die : '·'}</button>`).join('')}</div><p class="dice-hint">${game.dice.length ? 'Tap dice to hold them between rolls.' : 'Roll to get your first five dice.'}</p><button class="button button-primary" data-action="yahtzee-roll" ${!myTurn || game.rolls >= 3 || game.finished ? 'disabled' : ''}>${icon('dice', 17)} ${game.rolls ? 'Roll again' : 'Roll dice'}</button><p class="yahtzee-message">${escapeHtml(game.message)}</p></div><div class="scorecard"><div class="scorecard-title"><b>${onlineRoom ? `${escapeHtml(onlineRoom.players.find((player) => player.id === state.playerId)?.name ?? 'Your')}’s scorecard` : 'Scorecard'}</b><span>${total} pts</span></div>${categories.map((category) => `<button class="score-row ${scores[category] !== undefined ? 'scored' : ''}" data-action="score-category" data-category="${category}" ${scores[category] !== undefined || !game.dice.length || game.finished || !myTurn ? 'disabled' : ''}><span>${category}</span><b>${scores[category] !== undefined ? scores[category] : scoreFor(game.dice, category)}</b></button>`).join('')}${game.finished ? '<div class="finished-note">Game complete! Start a new game to play again.</div>' : ''}<button class="new-game-link" data-action="new-yahtzee">Start a new game</button></div></div></section>`;
 }
 
 function gameCard(game, compact = false) {
@@ -1221,6 +1257,11 @@ function bindEvents() {
     const formData = new FormData(event.currentTarget);
     joinTycoonRoom(state.roomInviteId, String(formData.get('name') ?? '').trim());
   });
+  app.querySelector('#join-board-room-form')?.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const formData = new FormData(event.currentTarget);
+    joinBoardRoom(state.boardRoomInviteId, String(formData.get('name') ?? '').trim());
+  });
   app.querySelector('#join-poker-room-form')?.addEventListener('submit', (event) => {
     event.preventDefault();
     const formData = new FormData(event.currentTarget);
@@ -1301,6 +1342,9 @@ function onAction(button) {
   if (action === 'create-room') return createTycoonRoom();
   if (action === 'copy-invite') return copyRoomInvite();
   if (action === 'leave-room') return leaveTycoonRoom();
+  if (action === 'create-board-room') return createBoardRoom(state.game);
+  if (action === 'copy-board-invite') return copyBoardRoomInvite();
+  if (action === 'leave-board-room') return leaveBoardRoom();
   if (action === 'create-poker-room') return createPokerRoom();
   if (action === 'copy-poker-invite') return copyPokerInvite();
   if (action === 'leave-poker-room') return leavePokerRoom();
@@ -1326,6 +1370,8 @@ function onAction(button) {
   if (action === 'start-game') {
     const game = button.dataset.game;
     if (game === 'blackjack') return openPage('casino');
+    if (state.boardRoom) leaveBoardRoom();
+    disconnectBoardRoom();
     state.game = game;
     if (game === 'tycoon') {
       disconnectTycoonChannel();
@@ -1354,24 +1400,26 @@ function onAction(button) {
   if (action === 'tycoon-buy') submitTycoonAction('buy');
   if (action === 'tycoon-skip') submitTycoonAction('skip');
   if (action === 'tycoon-jail-pay') submitTycoonAction('jail-pay');
-  if (action === 'yahtzee-roll') yahtzeeRoll();
+  if (action === 'yahtzee-roll') performBoardGameAction({ type: 'yahtzee-roll' }, yahtzeeRoll);
   if (action === 'hold-die') {
     const index = Number(button.dataset.index);
-    if (state.yahtzee.rolls > 0 && state.yahtzee.rolls < 3) {
-      state.yahtzee.held = state.yahtzee.held.includes(index) ? state.yahtzee.held.filter((held) => held !== index) : [...state.yahtzee.held, index];
-    }
+    performBoardGameAction({ type: 'yahtzee-hold', index }, () => {
+      if (state.yahtzee.rolls > 0 && state.yahtzee.rolls < 3) {
+        state.yahtzee.held = state.yahtzee.held.includes(index) ? state.yahtzee.held.filter((held) => held !== index) : [...state.yahtzee.held, index];
+      }
+    });
   }
-  if (action === 'score-category') scoreCategory(button.dataset.category);
-  if (action === 'new-yahtzee') state.yahtzee = createYahtzee();
+  if (action === 'score-category') performBoardGameAction({ type: 'yahtzee-score', category: button.dataset.category }, () => scoreCategory(button.dataset.category));
+  if (action === 'new-yahtzee') performBoardGameAction({ type: 'yahtzee-new' }, () => { state.yahtzee = createYahtzee(); });
   if (action === 'chess-square') moveChessSquare(button.dataset.square);
-  if (action === 'new-chess') {
+  if (action === 'new-chess') performBoardGameAction({ type: 'chess-new' }, () => {
     state.chess = new Chess();
     state.chessSelected = null;
     state.chessMessage = '';
-  }
-  if (action === 'checkers-square') moveCheckersSquare(Number(button.dataset.row), Number(button.dataset.col));
-  if (action === 'new-checkers') state.checkers = createCheckers();
-  if (action === 'new-pool') state.pool = createPool();
+  });
+  if (action === 'checkers-square') performBoardGameAction({ type: 'checkers-square', row: Number(button.dataset.row), col: Number(button.dataset.col) }, () => moveCheckersSquare(Number(button.dataset.row), Number(button.dataset.col)));
+  if (action === 'new-checkers') performBoardGameAction({ type: 'checkers-new' }, () => { state.checkers = createCheckers(); });
+  if (action === 'new-pool') performBoardGameAction({ type: 'pool-new' }, () => { state.pool = createPool(); });
   if (state.casinoBalanceReady
     && (state.casinoBalance !== previousBalance || state.casinoDebt !== previousDebt)) {
     saveCasinoProgress();
@@ -2160,6 +2208,376 @@ function disconnectTycoonChannel() {
   tycoonUnsubscribers = [];
 }
 
+function createBoardGameData(gameId, playerIds = []) {
+  if (gameId === 'yahtzee') {
+    return {
+      dice: [],
+      held: [],
+      rolls: 0,
+      playerScores: Object.fromEntries(playerIds.map((playerId) => [playerId, {}])),
+      turnIndex: 0,
+      finished: false,
+      message: 'Invite friends, then roll the dice!',
+    };
+  }
+  if (gameId === 'chess') return { fen: new Chess().fen(), message: '' };
+  if (gameId === 'checkers') return createCheckers();
+  if (gameId === 'pool') return createPool();
+  throw new Error('This game does not support online rooms.');
+}
+
+function setBoardGameData(gameId, data) {
+  if (gameId === 'yahtzee') state.yahtzee = data;
+  else if (gameId === 'chess') {
+    state.chess = new Chess(data.fen);
+    state.chessMessage = data.message ?? '';
+    state.chessSelected = null;
+  } else if (gameId === 'checkers') state.checkers = data;
+  else if (gameId === 'pool') state.pool = data;
+}
+
+function getBoardGameData(gameId) {
+  if (gameId === 'yahtzee') return state.yahtzee;
+  if (gameId === 'chess') return { fen: state.chess.fen(), message: state.chessMessage ?? '' };
+  if (gameId === 'checkers') return state.checkers;
+  if (gameId === 'pool') return state.pool;
+  throw new Error('This game does not support online rooms.');
+}
+
+async function createBoardRoom(gameId) {
+  if (!realtimeDb || !isFirebaseConfigured) {
+    state.notice = 'Configure Firebase in .env to create an online room.';
+    render();
+    return;
+  }
+  try {
+    if (!['yahtzee', 'chess', 'checkers', 'pool'].includes(gameId)) throw new Error('This game does not support online rooms.');
+    disconnectBoardRoom();
+    const user = await ensureFirebaseUser();
+    const roomId = crypto.randomUUID();
+    const playerId = crypto.randomUUID();
+    const player = { id: playerId, authUid: user.uid, name: 'Host' };
+    const room = {
+      gameId,
+      hostUid: user.uid,
+      players: [player],
+      data: createBoardGameData(gameId, [playerId]),
+    };
+    state.boardRoom = { id: roomId, gameId, playerId, uid: user.uid, host: true, players: room.players };
+    state.boardRoomInviteId = null;
+    state.boardRoomStatus = 'Room ready — invite a friend to join.';
+    state.playerId = playerId;
+    setBoardGameData(gameId, room.data);
+    state.notice = '';
+    await set(ref(realtimeDb, `rooms/${roomId}/game`), room);
+    attachBoardRoomHostListeners(roomId);
+  } catch (error) {
+    state.notice = `Could not create an online room: ${error.message}`;
+    disconnectBoardRoom();
+  }
+  render();
+}
+
+function attachBoardRoomHostListeners(roomId) {
+  const requestsRef = ref(realtimeDb, `rooms/${roomId}/joinRequests`);
+  const unsubscribeRequests = onChildAdded(requestsRef, (snapshot) => {
+    const request = snapshot.val();
+    if (!request || request.uid !== snapshot.key) return;
+    boardRoomActionQueue = boardRoomActionQueue
+      .then(() => addBoardRoomGuest(request))
+      .catch(showBoardRoomError);
+  }, showBoardRoomError);
+  boardRoomUnsubscribers.push(unsubscribeRequests);
+
+  const actionsRef = ref(realtimeDb, `rooms/${roomId}/actions`);
+  const unsubscribeActions = onChildAdded(actionsRef, (snapshot) => {
+    const entryRef = snapshot.ref;
+    const entry = snapshot.val();
+    boardRoomActionQueue = boardRoomActionQueue
+      .then(async () => {
+        if (entry?.uid) applyBoardRoomAction(entry.playerId, entry.uid, entry.action);
+        await remove(entryRef);
+      })
+      .catch(showBoardRoomError);
+  }, showBoardRoomError);
+  boardRoomUnsubscribers.push(unsubscribeActions);
+}
+
+async function addBoardRoomGuest(request) {
+  const room = state.boardRoom;
+  const name = typeof request.name === 'string' ? request.name.trim().slice(0, 20) : '';
+  if (!room || typeof request.uid !== 'string' || typeof request.playerId !== 'string' || !name) return;
+  const existing = room.players.find((player) => player.authUid === request.uid || player.id === request.playerId);
+  if (existing) {
+    await set(ref(realtimeDb, `rooms/${room.id}/joinResults/${request.uid}`), 'accepted');
+    return;
+  }
+  const limit = room.gameId === 'yahtzee' ? 6 : 2;
+  if (room.players.length >= limit) {
+    await set(ref(realtimeDb, `rooms/${room.id}/joinResults/${request.uid}`), 'full');
+    return;
+  }
+  room.players.push({ id: request.playerId, authUid: request.uid, name });
+  if (room.gameId === 'yahtzee') state.yahtzee.playerScores[request.playerId] = {};
+  await publishBoardRoomSnapshot();
+  await set(ref(realtimeDb, `rooms/${room.id}/joinResults/${request.uid}`), 'accepted');
+  state.boardRoomStatus = `${name} joined the room.`;
+  render();
+}
+
+async function joinBoardRoom(roomId, name) {
+  if (!realtimeDb || !isFirebaseConfigured || !roomId) {
+    state.boardRoomStatus = 'Online rooms need a configured Firebase project.';
+    render();
+    return;
+  }
+  if (!name) {
+    state.boardRoomStatus = 'Enter a player name to join.';
+    render();
+    return;
+  }
+  try {
+    const user = await ensureFirebaseUser();
+    const playerId = getBoardRoomPlayerId(roomId);
+    state.boardRoomStatus = 'Waiting for the room host…';
+    const roomRef = ref(realtimeDb, `rooms/${roomId}/game`);
+    const unsubscribeRoom = onValue(roomRef, (snapshot) => {
+      if (!snapshot.exists()) {
+        state.boardRoomStatus = 'Room not found or the host has left.';
+        render();
+        return;
+      }
+      const room = snapshot.val();
+      if (!['yahtzee', 'chess', 'checkers', 'pool'].includes(room.gameId)) {
+        state.boardRoomStatus = 'This invite is not for a supported board game.';
+        render();
+        return;
+      }
+      if (room.closed) {
+        state.boardRoomStatus = 'The host has closed this room.';
+        render();
+        return;
+      }
+      const player = room.players?.find((candidate) => candidate.authUid === user.uid || candidate.id === playerId);
+      if (!player) {
+        state.boardRoomStatus = 'Waiting for the host to accept your seat…';
+        render();
+        return;
+      }
+      state.boardRoom = { id: roomId, gameId: room.gameId, playerId: player.id, uid: user.uid, host: false, players: room.players };
+      state.playerId = player.id;
+      state.game = room.gameId;
+      state.boardRoomInviteId = null;
+      setBoardGameData(room.gameId, room.data);
+      state.boardRoomStatus = '';
+      render();
+    }, showBoardRoomError);
+    boardRoomUnsubscribers.push(unsubscribeRoom);
+
+    const resultUnsubscribe = onValue(ref(realtimeDb, `rooms/${roomId}/joinResults/${user.uid}`), (snapshot) => {
+      if (snapshot.val() === 'full') state.boardRoomStatus = 'This room is full.';
+      else if (snapshot.val() === 'accepted' && !state.boardRoom) state.boardRoomStatus = 'You’re in — loading the game…';
+      render();
+    }, showBoardRoomError);
+    boardRoomUnsubscribers.push(resultUnsubscribe);
+    await set(ref(realtimeDb, `rooms/${roomId}/joinRequests/${user.uid}`), { uid: user.uid, playerId, name: name.slice(0, 20) });
+  } catch (error) {
+    state.boardRoomStatus = `Could not join this room: ${error.message}`;
+    state.notice = state.boardRoomStatus;
+    disconnectBoardRoom();
+  }
+  render();
+}
+
+function getBoardRoomPlayerId(roomId) {
+  const key = `board-room:${roomId}`;
+  try {
+    const savedId = window.sessionStorage.getItem(key);
+    if (savedId && /^[0-9a-f-]{36}$/i.test(savedId)) return savedId;
+    const playerId = crypto.randomUUID();
+    window.sessionStorage.setItem(key, playerId);
+    return playerId;
+  } catch {
+    return crypto.randomUUID();
+  }
+}
+
+function performBoardGameAction(action, localAction) {
+  if (!state.boardRoom) {
+    localAction?.();
+    return;
+  }
+  if (state.boardRoom.host) {
+    applyBoardRoomAction(state.boardRoom.playerId, state.boardRoom.uid, action);
+    return;
+  }
+  sendBoardRoomAction(action);
+}
+
+function canUseBoardRoomTurn(turnIndex) {
+  if (!state.boardRoom) return true;
+  return state.boardRoom.players[turnIndex]?.id === state.boardRoom.playerId;
+}
+
+function sendBoardRoomAction(action) {
+  const room = state.boardRoom;
+  if (!realtimeDb || !firebaseAuth?.currentUser || !room) {
+    state.notice = 'Not connected to the room. Rejoin before making a move.';
+    render();
+    return;
+  }
+  push(ref(realtimeDb, `rooms/${room.id}/actions`), {
+    uid: firebaseAuth.currentUser.uid,
+    playerId: room.playerId,
+    action,
+  }).catch((error) => {
+    state.notice = `Could not send your move: ${error.message}`;
+    render();
+  });
+}
+
+function applyBoardRoomAction(playerId, actorUid, action) {
+  const room = state.boardRoom;
+  if (!room || !action || typeof action.type !== 'string') return;
+  const playerIndex = room.players.findIndex((player) => player.id === playerId && player.authUid === actorUid);
+  if (playerIndex < 0) return;
+  if (action.type === 'leave') {
+    room.players = room.players.filter((player) => player.id !== playerId);
+    if (room.gameId === 'yahtzee') delete state.yahtzee.playerScores[playerId];
+    publishBoardRoomSnapshot();
+    return;
+  }
+  const data = getBoardGameData(room.gameId);
+  if (room.gameId === 'yahtzee') {
+    if (action.type === 'yahtzee-new') {
+      setBoardGameData(room.gameId, createBoardGameData(room.gameId, room.players.map((player) => player.id)));
+    } else {
+      if (data.turnIndex !== playerIndex || data.finished) return;
+      if (action.type === 'yahtzee-roll' && data.rolls < 3) {
+        data.dice = Array.from({ length: 5 }, (_, index) => data.held.includes(index) ? data.dice[index] : Math.floor(Math.random() * 6) + 1);
+        data.rolls += 1;
+        data.message = data.rolls === 3 ? 'Last roll! Pick a category to score.' : `Roll ${data.rolls} of 3 — hold the dice you like.`;
+      } else if (action.type === 'yahtzee-hold' && Number.isInteger(action.index) && action.index >= 0 && action.index < 5 && data.rolls > 0 && data.rolls < 3) {
+        data.held = data.held.includes(action.index) ? data.held.filter((held) => held !== action.index) : [...data.held, action.index];
+      } else if (action.type === 'yahtzee-score' && typeof action.category === 'string' && data.dice.length) {
+        const categories = ['Ones', 'Twos', 'Threes', 'Fours', 'Fives', 'Sixes', 'Three of a kind', 'Four of a kind', 'Full house', 'Small straight', 'Large straight', 'Chance', 'Yahtzee'];
+        const scores = data.playerScores[playerId] ?? {};
+        if (!categories.includes(action.category) || scores[action.category] !== undefined) return;
+        scores[action.category] = scoreFor(data.dice, action.category);
+        data.playerScores[playerId] = scores;
+        data.dice = [];
+        data.held = [];
+        data.rolls = 0;
+        const nextIndex = (playerIndex + 1) % room.players.length;
+        data.turnIndex = nextIndex;
+        data.finished = room.players.every((player) => Object.keys(data.playerScores[player.id] ?? {}).length === 13);
+        data.message = data.finished ? 'All done — what a game!' : `${room.players[nextIndex].name} is up.`;
+      } else return;
+    }
+  } else if (room.gameId === 'chess') {
+    if (action.type === 'chess-new') {
+      setBoardGameData(room.gameId, createBoardGameData(room.gameId));
+      state.chessSelected = null;
+    } else {
+      const chess = state.chess;
+      const expectedIndex = chess.turn() === 'w' ? 0 : 1;
+      if (action.type !== 'chess-move' || expectedIndex !== playerIndex || typeof action.from !== 'string' || typeof action.to !== 'string') return;
+      try {
+        chess.move({ from: action.from, to: action.to, promotion: 'q' });
+        state.chessMessage = chess.isCheckmate() ? 'Checkmate!' : chess.isCheck() ? 'Check!' : '';
+        state.chessSelected = null;
+      } catch {
+        return;
+      }
+    }
+  } else if (room.gameId === 'checkers') {
+    if (action.type === 'checkers-new') {
+      state.checkers = createCheckers();
+    } else {
+      if (action.type !== 'checkers-square' || (state.checkers.turn === 'r' ? 0 : 1) !== playerIndex
+        || !Number.isInteger(action.row) || !Number.isInteger(action.col)
+        || action.row < 0 || action.row > 7 || action.col < 0 || action.col > 7) return;
+      moveCheckersSquare(action.row, action.col);
+    }
+  } else if (room.gameId === 'pool') {
+    if (action.type === 'pool-new') {
+      state.pool = createPool();
+    } else {
+      if (action.type !== 'pool-shot' || state.pool.turn !== playerIndex || state.pool.moving
+        || !Number.isFinite(action.point?.x) || !Number.isFinite(action.point?.y)) return;
+      const canvas = app.querySelector('#pool-canvas');
+      if (!canvas) return;
+      shootPool(state.pool, action.point, canvas);
+      render();
+      return;
+    }
+  }
+  publishBoardRoomSnapshot();
+  render();
+}
+
+function publishBoardRoomSnapshot() {
+  const room = state.boardRoom;
+  if (!room?.host || !realtimeDb) return Promise.resolve();
+  const snapshot = {
+    gameId: room.gameId,
+    hostUid: room.uid,
+    players: room.players,
+    data: getBoardGameData(room.gameId),
+    closed: room.closed === true,
+  };
+  boardRoomWriteQueue = boardRoomWriteQueue
+    .then(() => set(ref(realtimeDb, `rooms/${room.id}/game`), structuredClone(snapshot)))
+    .catch(showBoardRoomError);
+  return boardRoomWriteQueue;
+}
+
+async function copyBoardRoomInvite() {
+  const room = state.boardRoom;
+  if (!room) return;
+  const url = new URL(window.location.href);
+  url.search = '';
+  url.searchParams.set('boardRoom', room.id);
+  url.searchParams.set('boardGame', room.gameId);
+  try {
+    await navigator.clipboard.writeText(url.toString());
+    state.notice = 'Invite link copied. Send it to your friend!';
+  } catch {
+    state.notice = `Copy this invite link: ${url.toString()}`;
+  }
+  render();
+}
+
+async function leaveBoardRoom() {
+  const room = state.boardRoom;
+  if (room?.host) {
+    room.closed = true;
+    await publishBoardRoomSnapshot();
+  } else if (room) {
+    sendBoardRoomAction({ type: 'leave' });
+  }
+  disconnectBoardRoom();
+  state.boardRoom = null;
+  state.boardRoomInviteId = null;
+  state.boardRoomStatus = '';
+  const url = new URL(window.location.href);
+  url.searchParams.delete('boardRoom');
+  url.searchParams.delete('boardGame');
+  window.history.replaceState({}, '', url);
+  render();
+}
+
+function disconnectBoardRoom() {
+  boardRoomUnsubscribers.forEach((unsubscribe) => unsubscribe());
+  boardRoomUnsubscribers = [];
+}
+
+function showBoardRoomError(error) {
+  state.boardRoomStatus = `Firebase room error: ${error.message}`;
+  state.notice = state.boardRoomStatus;
+  render();
+}
+
 function yahtzeeRoll() {
   const game = state.yahtzee;
   if (!game || game.rolls >= 3 || game.finished) return;
@@ -2255,6 +2673,22 @@ if (pokerRoomInviteId) {
     state.pokerRoomInviteId = pokerRoomInviteId;
   } else {
     state.notice = 'That Poker Night invite link is invalid.';
+  }
+}
+
+const boardRoomInviteId = new URLSearchParams(window.location.search).get('boardRoom');
+const boardRoomGameId = new URLSearchParams(window.location.search).get('boardGame');
+if (boardRoomInviteId || boardRoomGameId) {
+  if (
+    boardRoomInviteId
+    && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(boardRoomInviteId)
+    && ['yahtzee', 'chess', 'checkers', 'pool'].includes(boardRoomGameId)
+  ) {
+    state.page = 'game';
+    state.game = boardRoomGameId;
+    state.boardRoomInviteId = boardRoomInviteId;
+  } else {
+    state.notice = 'That board game invite link is invalid.';
   }
 }
 
