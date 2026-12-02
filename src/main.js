@@ -842,6 +842,7 @@ function openPage(page) {
   if (page === 'casino') {
     state.game = null;
     state.page = 'casino';
+    state.casinoGame = null;
     state.notice = '';
   } else if (page === 'boards') {
     state.page = 'boards';
