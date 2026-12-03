@@ -39,14 +39,14 @@ Build the production site with `npm run build`.
 
 ## Games
 
-- **Property Tycoon:** a property-trading game using all 40 classic U.S. board spaces, names, prices, base rents, color groups, railroads, utilities, taxes, and jail. This version does not yet include houses, hotels, mortgages, auctions, or player trading.
+- **Property Tycoon:** a property-trading game using all 40 classic U.S. board spaces, names, prices, base rents, color groups, railroads, utilities, taxes, and jail. View every player's properties and trade properties or cash with players. This version does not yet include houses, hotels, mortgages, or auctions.
 - **Online Property Tycoon:** create a room and share its invite link; up to four people can play, with bots filling open seats. Rooms are temporary and the creator must stay connected.
-- **Yahtzee:** a five-dice scorecard game.
-- **Chess:** local two-player chess with legal moves, check, checkmate, and queen promotion.
-- **Checkers:** local two-player checkers with mandatory captures, chain jumps, and kings.
-- **Pool:** a local two-player 8-ball game with mouse and touch aiming.
+- **Yahtzee:** a five-dice scorecard game, playable online with up to six people.
+- **Chess:** two-player chess with legal moves, check, checkmate, and queen promotion; create an invite room to play online.
+- **Checkers:** two-player checkers with mandatory captures, chain jumps, and kings; create an invite room to play online.
+- **Pool:** two-player 8-ball with mouse and touch aiming; create an invite room to play online.
 - **Casino lounge:** Choose Blackjack, single-zero Roulette, Slots, Punto Banco Baccarat, or Pass Line Craps after email sign-in; you can switch games from the lounge. Winning profits are doubled, and your virtual-chip balance and loan debt are saved to your Firebase account.
 - **Bank loans:** claim 1,000 chips from the casino lounge at any time outside an active Blackjack or Craps round. Loans can be repeated; winnings pay down outstanding loan debt before adding profit to the balance.
 - **Poker Night:** online Texas Hold’em for up to eight signed-in players. Hosts can invite friends before starting; bots fill empty seats. Each player starts with 1,000 free tournament chips, separate from their casino balance. The host must stay connected while the table is active.
 
-Online rooms use Firebase Realtime Database and anonymous guest accounts. Invite links grant access to that room; do not put sensitive data in game messages. Firebase's no-cost plan has usage limits, and providers can change free-tier terms.
+Online rooms for Property Tycoon, Yahtzee, Chess, Checkers, and Pool use Firebase Realtime Database and anonymous guest accounts. Create an online room from a game's page and share its invite link; the host must stay connected. Invite links grant access to that room; do not put sensitive data in game messages. Firebase's no-cost plan has usage limits, and providers can change free-tier terms.

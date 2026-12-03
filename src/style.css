@@ -316,6 +316,37 @@ h1, h2, h3, p { margin-top: 0; }
 .game-page-head .back-link { margin-bottom: 20px; }
 .game-stats { min-width: 145px; }
 .tycoon-layout { display: grid; grid-template-columns: 1.25fr .75fr; gap: 19px; align-items: start; }
+.tycoon-player-panel { grid-column: 1; grid-row: 2; min-width: 0; }
+.tycoon-side { grid-column: 2; grid-row: 1 / span 2; }
+.tycoon-player-heading, .tycoon-detail-heading { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.tycoon-player-heading { margin: 0 0 9px; }
+.tycoon-player-heading > span { color: #63806d; font-size: 10px; font-weight: 700; }
+.tycoon-player-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.tycoon-player-card { min-width: 0; padding: 11px; border: 1px solid #e6e9e3; border-radius: 9px; background: white; }
+.tycoon-player-card.active { border-color: #9dbba5; box-shadow: inset 0 0 0 1px #9dbba5; }
+.tycoon-player-name { display: flex; align-items: center; gap: 6px; color: #3e5144; font-size: 10px; }
+.tycoon-player-summary { display: block; margin: 6px 0 9px; color: #7a857c; font-size: 8px; }
+.tycoon-player-actions { display: flex; gap: 6px; }
+.tycoon-player-actions .button { flex: 1; padding: 0 5px; font-size: 8px; }
+.tycoon-detail-panel { margin-top: 10px; padding: 13px; border: 1px solid #e6e9e3; border-radius: 10px; background: white; }
+.tycoon-detail-heading h3 { margin: 3px 0 0; color: #3e5144; font-family: Manrope,sans-serif; font-size: 13px; }
+.tycoon-asset-list { display: grid; gap: 6px; margin-top: 10px; }
+.tycoon-asset { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 7px; border-radius: 6px; background: #f7f8f5; color: #536157; font-size: 9px; }
+.tycoon-asset > span:nth-child(2) { display: grid; flex: 1; gap: 3px; min-width: 0; }
+.tycoon-asset > span:nth-child(2) b { overflow-wrap: anywhere; }
+.tycoon-asset small, .tycoon-asset > b:last-child { color: #7a857c; font-size: 8px; }
+.tycoon-asset-color { width: 7px; height: 28px; flex-shrink: 0; border-radius: 4px; background: var(--tile-color); }
+.tycoon-empty-properties, .tycoon-trade-form > p { margin: 10px 0 2px; color: #7a857c; font-size: 9px; line-height: 1.5; }
+.tycoon-trade-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; margin-top: 10px; }
+.tycoon-trade-columns fieldset { min-width: 0; margin: 0; padding: 8px; border: 1px solid #e8ebe5; border-radius: 7px; }
+.tycoon-trade-columns legend { padding: 0 4px; color: #536157; font-size: 9px; font-weight: 700; }
+.tycoon-trade-property { display: flex; align-items: center; gap: 5px; margin: 6px 0; color: #59665c; font-size: 8px; }
+.tycoon-trade-property span { flex: 1; }
+.tycoon-trade-property small, .tycoon-trade-columns fieldset > small { color: #879087; font-size: 8px; }
+.tycoon-trade-cash { display: grid; gap: 4px; margin-top: 9px; color: #59665c; font-size: 8px; }
+.tycoon-trade-cash input { width: 100%; height: 30px; padding: 0 7px; border: 1px solid #e2e6e0; border-radius: 5px; font-size: 9px; }
+.tycoon-trade-cash span { color: #879087; font-size: 7px; }
+.tycoon-trade-footer { display: flex; justify-content: flex-end; gap: 7px; margin-top: 11px; }
 .tycoon-board { width: 100%; aspect-ratio: 1; display: grid; grid-template-columns: repeat(11, minmax(0, 1fr)); grid-template-rows: repeat(11, minmax(0, 1fr)); gap: 2px; padding: 6px; border: 1px solid #d6dacd; border-radius: 11px; background: #dfe5da; }
 .property-tile { position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 1px; padding: 3px 2px; overflow: hidden; border: 1px solid #dfe3d9; background: #fffefa; text-align: center; }
 .property-tile.start, .property-tile.jail, .property-tile.free, .property-tile.go-to-jail { background: #f4f1e7; }
@@ -553,6 +584,9 @@ h1, h2, h3, p { margin-top: 0; }
   .game-stats b { font-size: 16px; }
   .game-stats span, .game-stats small { font-size: 7px; }
   .tycoon-layout { grid-template-columns: 1fr; }
+  .tycoon-player-panel, .tycoon-side { grid-column: auto; grid-row: auto; }
+  .tycoon-player-cards { grid-template-columns: 1fr 1fr; }
+  .tycoon-trade-columns { grid-template-columns: 1fr; }
   .chess-layout, .pool-layout { grid-template-columns: 1fr; }
   .chess-board, .checkers-board { margin: 0 auto; }
   .online-prompt { align-items: flex-start; flex-wrap: wrap; }

@@ -165,6 +165,7 @@ const state = {
   filter: 'All games',
   game: null,
   tycoon: null,
+  tycoonPanel: null,
   chess: null,
   checkers: null,
   pool: null,
@@ -571,7 +572,7 @@ function renderCheckers() {
     return `<button class="checkers-square ${(row + col) % 2 ? 'checkers-dark' : 'checkers-light'} ${selected ? 'selected' : ''} ${target ? 'legal-move' : ''}" data-action="checkers-square" data-row="${row}" data-col="${col}" aria-label="Row ${8 - row}, column ${col + 1}">${piece ? `<span class="checker-piece ${piece.toLowerCase() === 'r' ? 'red-checker' : 'black-checker'} ${piece === piece.toUpperCase() ? 'king' : ''}">${glyph[piece]}</span>` : ''}${target && !piece ? '<span class="move-dot"></span>' : ''}${canSelect && !game.finished && !piece ? '<span class="select-hint"></span>' : ''}</button>`;
   })).join('');
   const turnName = game.turn === 'r' ? 'Red' : 'Black';
-  return `<section class="game-page"><div class="game-page-head"><div><button class="back-link" data-page="boards">← Back to games</button><div class="eyebrow">CLASSIC STRATEGY</div><h1>Checkers</h1><p>Move diagonally, jump to capture, and crown kings at the far edge.</p></div><div class="game-stats"><span>TO MOVE</span><b>${game.turn === 'r' ? '🔴 Red' : '⚫ Black'}</b><small>${state.boardRoom ? `${state.boardRoom.players[game.turn === 'r' ? 0 : 1]?.name ?? 'Waiting for player'}` : 'Local two-player game'}</small></div></div>${renderBoardRoomPanel()}<div class="chess-layout"><div class="checkers-board" role="grid" aria-label="Checkers board">${cells}</div><aside class="chess-side"><div class="turn-card"><div class="eyebrow">GAME STATUS</div><h2>${game.finished ? 'Game over.' : `${turnName} to move.`}</h2><p>${escapeHtml(game.message)}</p><button class="button button-primary full-button" data-action="new-checkers">New game</button><div class="turn-note">Captures are mandatory. Chain jumps continue with the same piece. Crowned kings move both ways.</div></div></aside></div></section>`;
+  return `<section class="game-page"><div class="game-page-head"><div><button class="back-link" data-page="boards">← Back to games</button><div class="eyebrow">CLASSIC STRATEGY</div><h1>Checkers</h1><p>Move diagonally, jump to capture, and crown kings at the far edge.</p></div><div class="game-stats"><span>TO MOVE</span><b>${game.turn === 'r' ? '🔴 Red' : '⚫ Black'}</b><small>${state.boardRoom ? escapeHtml(state.boardRoom.players[game.turn === 'r' ? 0 : 1]?.name ?? 'Waiting for player') : 'Local two-player game'}</small></div></div>${renderBoardRoomPanel()}<div class="chess-layout"><div class="checkers-board" role="grid" aria-label="Checkers board">${cells}</div><aside class="chess-side"><div class="turn-card"><div class="eyebrow">GAME STATUS</div><h2>${game.finished ? 'Game over.' : `${turnName} to move.`}</h2><p>${escapeHtml(game.message)}</p><button class="button button-primary full-button" data-action="new-checkers">New game</button><div class="turn-note">Captures are mandatory. Chain jumps continue with the same piece. Crowned kings move both ways.</div></div></aside></div></section>`;
 }
 
 function moveCheckersSquare(row, col) {
@@ -773,7 +774,7 @@ function shootPool(game, aimPoint, canvas) {
   let scratched = false;
   const pockets = [[34, 34], [726, 34], [34, 366], [726, 366], [29, 200], [731, 200]];
   const animate = () => {
-    if (!game.moving || state.pool !== game || state.game !== 'pool') return;
+    if (!game.moving || state.pool !== game || (state.game !== 'pool' && !state.boardRoom)) return;
     const bounds = { minX: 48, maxX: 712, minY: 48, maxY: 352 };
     for (const ball of game.balls) {
       ball.x += ball.vx;
@@ -874,6 +875,8 @@ function renderTycoon() {
   const myPlayer = game.players.find((player) => player.id === state.playerId);
   const myTurn = !game.ended && currentPlayer?.id === state.playerId;
   const ownedCount = Object.values(game.owned).filter((owner) => owner === state.playerId).length;
+  const viewedPlayer = game.players.find((player) => player.id === state.tycoonPanel?.playerId);
+  const tradeTarget = game.players.find((player) => player.id === state.tycoonPanel?.targetId);
   return `<section class="game-page"><div class="game-page-head"><div><button class="back-link" data-page="boards">← Back to games</button><div class="eyebrow">CLASSIC PROPERTY TRADING</div><h1>Property <span>Tycoon</span></h1><p>Play the complete 40-space classic U.S. property board.</p></div><div class="game-stats"><span>YOUR CASH</span><b>🪙 ${(myPlayer?.cash ?? 1500).toLocaleString()}</b><small>Properties: ${ownedCount}</small></div></div>
     ${game.mode === 'online' ? `<div class="room-banner"><div><span class="room-status-dot"></span><b>Online room</b><span>${game.players.filter((player) => player.kind === 'human').length} player${game.players.filter((player) => player.kind === 'human').length === 1 ? '' : 's'} · bots fill open seats</span></div><button class="button button-outline button-small" data-action="copy-invite">${icon('users', 14)} Copy invite link</button><button class="skip-buy" data-action="leave-room">Leave room</button><span class="room-code">${escapeHtml(state.roomId ?? '')}</span><span class="room-status-copy">${escapeHtml(state.roomStatus)}</span></div>` : `<div class="online-prompt"><span class="online-prompt-icon">${icon('users', 20)}</span><div><b>Want to play with friends?</b><span>Create an invite room. Friends can join from another device; bots fill the remaining seats.</span></div><button class="button button-outline button-small" data-action="create-room" ${!isFirebaseConfigured ? 'disabled title="Configure Firebase to enable online rooms"' : ''}>Create online room ${icon('arrow', 14)}</button></div>${!isFirebaseConfigured ? '<p class="online-config-note">Online rooms need Firebase configured in <code>.env</code>.</p>' : ''}`}
     <div class="tycoon-layout"><div class="tycoon-board">${tycoonSpaces.map((tile, index) => {
@@ -885,7 +888,29 @@ function renderTycoon() {
     const sideClass = index === 0 || index === 10 || index === 20 || index === 30 ? 'corner' : index < 10 ? 'bottom-side' : index < 20 ? 'left-side' : index < 30 ? 'top-side' : 'right-side';
     const displayName = tile.name;
     return `<div class="property-tile ${tile.type} ${sideClass} ${playersHere.length ? 'player-here' : ''} ${owner ? 'owned' : ''}" style="grid-row:${position.row};grid-column:${position.col};--tile-color:${tileColor}" title="${escapeHtml(tile.name)}">${tile.group ? '<span class="tile-color"></span>' : ''}${tile.icon ? `<span class="tile-icon">${tile.icon}</span>` : ''}<b>${escapeHtml(displayName)}</b>${tile.price ? `<small>${tile.type === 'property' ? '🪙 ' : ''}${tile.price}</small>` : tile.type === 'tax' ? `<small>Pay 🪙 ${tile.amount}</small>` : ''}${owner ? `<span class="owner-dot">${escapeHtml(owner.name)}</span>` : ''}${playersHere.map((player, markerIndex) => `<span class="player-marker ${player.kind === 'bot' ? 'bot-marker' : ''}" style="left:${5 + markerIndex * 12}px" title="${escapeHtml(player.name)}">●</span>`).join('')}</div>`;
-  }).join('')}<div class="tycoon-center"><span class="center-icon">🎲</span><b>PROPERTY TYCOON</b><span>${escapeHtml(game.message)}</span><div class="dice-result">${game.lastRoll?.length ? `🎲 ${game.lastRoll.join(' + ')} = ${game.lastRoll.reduce((sum, roll) => sum + roll, 0)}` : 'Classic 40-space board'}</div></div></div><aside class="tycoon-side"><div class="turn-card"><div class="eyebrow">${myTurn ? 'YOUR TURN' : `${escapeHtml(currentPlayer?.name ?? 'Waiting')}’S TURN`}</div><h2>${myTurn ? 'Make your move.' : `${escapeHtml(currentPlayer?.name ?? 'Neighbor')} is up.`}</h2><p>${escapeHtml(game.message)}</p><button class="button button-primary full-button" data-action="tycoon-roll" ${!myTurn || game.pending || game.ended ? 'disabled' : ''}>${icon('dice', 17)} ${currentPlayer?.inJail ? 'Roll for doubles' : 'Roll the dice'}</button>${game.pending && myTurn ? `<button class="button button-outline full-button buy-button" data-action="tycoon-buy">Buy ${escapeHtml(game.pending.name)} · 🪙 ${game.pending.price}</button><button class="skip-buy" data-action="tycoon-skip">Pass on property</button>` : ''}${myTurn && currentPlayer?.inJail ? `<button class="button button-outline full-button buy-button" data-action="tycoon-jail-pay">Pay 🪙 50 bail</button>` : ''}<div class="player-list">${game.players.map((player) => `<div class="player-row"><span class="player-dot ${player.kind === 'bot' ? 'bot' : ''}"></span><span>${escapeHtml(player.name)}${player.id === state.playerId ? ' (you)' : ''}${player.inJail ? ' · in jail' : ''}</span><span>🪙 ${player.cash}</span></div>`).join('')}</div><div class="log-list">${game.log.slice(-4).reverse().map((entry) => `<span>${escapeHtml(entry)}</span>`).join('')}</div></div><div class="turn-note">Classic US board spaces and prices. Houses and hotels are not included yet. In online rooms, keep the host connected.</div></aside></div></section>`;
+  }).join('')}<div class="tycoon-center"><span class="center-icon">🎲</span><b>PROPERTY TYCOON</b><span>${escapeHtml(game.message)}</span><div class="dice-result">${game.lastRoll?.length ? `🎲 ${game.lastRoll.join(' + ')} = ${game.lastRoll.reduce((sum, roll) => sum + roll, 0)}` : 'Classic 40-space board'}</div></div></div>
+    <div class="tycoon-player-panel"><div class="tycoon-player-heading"><div class="eyebrow">PLAYERS</div><span>${game.ended ? 'Game over' : `${escapeHtml(currentPlayer?.name ?? 'Waiting')} is playing now`}</span></div><div class="tycoon-player-cards">${game.players.map((player) => {
+    const playerProperties = Object.values(game.owned).filter((owner) => owner === player.id).length;
+    return `<article class="tycoon-player-card ${player.id === currentPlayer?.id ? 'active' : ''}"><div class="tycoon-player-name"><span class="player-dot ${player.kind === 'bot' ? 'bot' : ''}"></span><b>${escapeHtml(player.name)}${player.id === state.playerId ? ' (you)' : ''}</b></div><span class="tycoon-player-summary">🪙 ${player.cash.toLocaleString()} · ${playerProperties} propert${playerProperties === 1 ? 'y' : 'ies'}${player.id === currentPlayer?.id ? ' · Playing now' : ''}</span><div class="tycoon-player-actions"><button class="button button-outline button-small" data-action="tycoon-properties" data-player-id="${escapeHtml(player.id)}">Properties</button><button class="button button-outline button-small" data-action="tycoon-trade" data-player-id="${escapeHtml(player.id)}" ${player.id === state.playerId || game.ended ? 'disabled' : ''}>Trade</button></div></article>`;
+  }).join('')}</div>
+    ${state.tycoonPanel?.type === 'properties' && viewedPlayer ? `<div class="tycoon-detail-panel"><div class="tycoon-detail-heading"><div><div class="eyebrow">PROPERTY PORTFOLIO</div><h3>${escapeHtml(viewedPlayer.name)}’s properties</h3></div><button class="skip-buy" data-action="tycoon-panel-close" aria-label="Close property portfolio">Close</button></div>${renderTycoonProperties(game, viewedPlayer.id)}</div>` : ''}
+    ${state.tycoonPanel?.type === 'trade' && tradeTarget && myPlayer ? renderTycoonTradeForm(game, myPlayer, tradeTarget) : ''}
+    </div>
+    <aside class="tycoon-side"><div class="turn-card"><div class="eyebrow">${myTurn ? 'YOUR TURN' : `${escapeHtml(currentPlayer?.name ?? 'Waiting')}’S TURN`}</div><h2>${myTurn ? 'Make your move.' : `${escapeHtml(currentPlayer?.name ?? 'Neighbor')} is up.`}</h2><p>${escapeHtml(game.message)}</p><button class="button button-primary full-button" data-action="tycoon-roll" ${!myTurn || game.pending || game.ended ? 'disabled' : ''}>${icon('dice', 17)} ${currentPlayer?.inJail ? 'Roll for doubles' : 'Roll the dice'}</button>${game.pending && myTurn ? `<button class="button button-outline full-button buy-button" data-action="tycoon-buy">Buy ${escapeHtml(game.pending.name)} · 🪙 ${game.pending.price}</button><button class="skip-buy" data-action="tycoon-skip">Pass on property</button>` : ''}${myTurn && currentPlayer?.inJail ? `<button class="button button-outline full-button buy-button" data-action="tycoon-jail-pay">Pay 🪙 50 bail</button>` : ''}<div class="player-list">${game.players.map((player) => `<div class="player-row"><span class="player-dot ${player.kind === 'bot' ? 'bot' : ''}"></span><span>${escapeHtml(player.name)}${player.id === state.playerId ? ' (you)' : ''}${player.inJail ? ' · in jail' : ''}</span><span>🪙 ${player.cash}</span></div>`).join('')}</div><div class="log-list">${game.log.slice(-4).reverse().map((entry) => `<span>${escapeHtml(entry)}</span>`).join('')}</div></div><div class="turn-note">Classic US board spaces and prices. Houses and hotels are not included yet. In online rooms, keep the host connected.</div></aside></div></section>`;
+}
+
+function renderTycoonProperties(game, playerId) {
+  const properties = tycoonSpaces
+    .map((space, index) => ({ ...space, index }))
+    .filter((space) => game.owned[space.index] === playerId);
+  if (!properties.length) return '<p class="tycoon-empty-properties">No properties owned yet.</p>';
+  return `<div class="tycoon-asset-list">${properties.map((space) => `<div class="tycoon-asset"><span class="tycoon-asset-color" style="--tile-color:${space.group ? propertyGroupColors[space.group] : '#8b948c'}"></span><span><b>${escapeHtml(space.name)}</b><small>${space.group ? `${space.group.replace('-', ' ')} · ` : ''}${space.type === 'property' ? `Base rent 🪙 ${space.rent}` : space.type === 'railroad' ? 'Railroad' : 'Utility'}</small></span><b>🪙 ${space.price}</b></div>`).join('')}</div>`;
+}
+
+function renderTycoonTradeForm(game, player, target) {
+  const offerable = tycoonSpaces.map((space, index) => ({ ...space, index })).filter((space) => game.owned[space.index] === player.id);
+  const requestable = tycoonSpaces.map((space, index) => ({ ...space, index })).filter((space) => game.owned[space.index] === target.id);
+  return `<form id="tycoon-trade-form" class="tycoon-detail-panel tycoon-trade-form"><div class="tycoon-detail-heading"><div><div class="eyebrow">PROPERTY TRADE</div><h3>Trade with ${escapeHtml(target.name)}</h3></div><button class="skip-buy" type="button" data-action="tycoon-panel-close" aria-label="Close trade form">Close</button></div><p>Select what you’ll each give. The exchange happens when you confirm.</p><div class="tycoon-trade-columns"><fieldset><legend>You give</legend>${offerable.length ? offerable.map((space) => `<label class="tycoon-trade-property"><input type="checkbox" name="offerSpaces" value="${space.index}"><span>${escapeHtml(space.name)}</span><small>🪙 ${space.price}</small></label>`).join('') : '<small>No properties to offer.</small>'}<label class="tycoon-trade-cash">Cash <input type="number" name="offerCash" min="0" max="${player.cash}" step="1" value="0"> <span>(you have 🪙 ${player.cash})</span></label></fieldset><fieldset><legend>${escapeHtml(target.name)} gives</legend>${requestable.length ? requestable.map((space) => `<label class="tycoon-trade-property"><input type="checkbox" name="requestSpaces" value="${space.index}"><span>${escapeHtml(space.name)}</span><small>🪙 ${space.price}</small></label>`).join('') : '<small>No properties to request.</small>'}<label class="tycoon-trade-cash">Cash <input type="number" name="requestCash" min="0" max="${target.cash}" step="1" value="0"> <span>(${escapeHtml(target.name)} has 🪙 ${target.cash})</span></label></fieldset></div><div class="tycoon-trade-footer"><button class="button button-outline button-small" type="button" data-action="tycoon-panel-close">Cancel</button><button class="button button-primary button-small" type="submit" ${game.ended ? 'disabled' : ''}>Confirm trade</button></div></form>`;
 }
 
 function renderTycoonJoin() {
@@ -1267,6 +1292,10 @@ function bindEvents() {
     const formData = new FormData(event.currentTarget);
     joinPokerRoom(state.pokerRoomInviteId, String(formData.get('name') ?? '').trim());
   });
+  app.querySelector('#tycoon-trade-form')?.addEventListener('submit', (event) => {
+    event.preventDefault();
+    submitTycoonTrade(new FormData(event.currentTarget));
+  });
   bindPoolCanvas();
 }
 
@@ -1400,6 +1429,13 @@ function onAction(button) {
   if (action === 'tycoon-buy') submitTycoonAction('buy');
   if (action === 'tycoon-skip') submitTycoonAction('skip');
   if (action === 'tycoon-jail-pay') submitTycoonAction('jail-pay');
+  if (action === 'tycoon-properties') {
+    state.tycoonPanel = { type: 'properties', playerId: button.dataset.playerId };
+  }
+  if (action === 'tycoon-trade') {
+    state.tycoonPanel = { type: 'trade', targetId: button.dataset.playerId };
+  }
+  if (action === 'tycoon-panel-close') state.tycoonPanel = null;
   if (action === 'yahtzee-roll') performBoardGameAction({ type: 'yahtzee-roll' }, yahtzeeRoll);
   if (action === 'hold-die') {
     const index = Number(button.dataset.index);
@@ -1452,6 +1488,81 @@ function submitTycoonAction(action) {
     return;
   }
   applyTycoonAction(state.playerId, action, firebaseAuth?.currentUser?.uid);
+}
+
+function validateTycoonTrade(game, playerId, trade) {
+  const player = game?.players.find((candidate) => candidate.id === playerId);
+  const target = game?.players.find((candidate) => candidate.id === trade.targetId);
+  const offerSpaces = trade.offerSpaces;
+  const requestSpaces = trade.requestSpaces;
+  const offerCash = trade.offerCash;
+  const requestCash = trade.requestCash;
+  if (!game || game.ended || !player || !target || player.id === target.id) return 'This trade is no longer available.';
+  if (!Array.isArray(offerSpaces) || !Array.isArray(requestSpaces)
+    || !Number.isSafeInteger(offerCash) || !Number.isSafeInteger(requestCash)
+    || offerCash < 0 || requestCash < 0) return 'Enter valid cash amounts and select properties to trade.';
+  if (offerCash > player.cash || requestCash > target.cash) return 'A player does not have enough cash for this trade.';
+  if (offerSpaces.length + requestSpaces.length === 0 && offerCash === 0 && requestCash === 0) {
+    return 'Choose at least one property or cash amount for the trade.';
+  }
+  if (new Set(offerSpaces).size !== offerSpaces.length || new Set(requestSpaces).size !== requestSpaces.length) {
+    return 'A property can only be included once in a trade.';
+  }
+  const validSpace = (space) => Number.isInteger(space) && tycoonSpaces[space]
+    && ['property', 'railroad', 'utility'].includes(tycoonSpaces[space].type);
+  if (!offerSpaces.every((space) => validSpace(space) && game.owned[space] === player.id)
+    || !requestSpaces.every((space) => validSpace(space) && game.owned[space] === target.id)) {
+    return 'The selected properties are no longer owned by the players in this trade.';
+  }
+  return '';
+}
+
+function submitTycoonTrade(formData) {
+  const game = state.tycoon;
+  const targetId = state.tycoonPanel?.type === 'trade' ? state.tycoonPanel.targetId : '';
+  const trade = {
+    type: 'trade',
+    targetId,
+    offerSpaces: formData.getAll('offerSpaces').map(Number),
+    requestSpaces: formData.getAll('requestSpaces').map(Number),
+    offerCash: Number(formData.get('offerCash') || 0),
+    requestCash: Number(formData.get('requestCash') || 0),
+  };
+  const error = validateTycoonTrade(game, state.playerId, trade);
+  if (error) {
+    state.notice = error;
+    render();
+    return;
+  }
+  if (game.mode === 'online' && !state.roomHost) {
+    sendTycoonAction(trade);
+    state.tycoonPanel = null;
+    render();
+    return;
+  }
+  applyTycoonTrade(state.playerId, trade, firebaseAuth?.currentUser?.uid);
+}
+
+function applyTycoonTrade(playerId, trade, actorUid) {
+  const game = state.tycoon;
+  const player = game?.players.find((candidate) => candidate.id === playerId);
+  if (!game || (game.mode === 'online' && (!player || player.kind !== 'human' || player.authUid !== actorUid))) return;
+  const error = validateTycoonTrade(game, playerId, trade);
+  if (error) {
+    state.notice = error;
+    render();
+    return;
+  }
+  const target = game.players.find((candidate) => candidate.id === trade.targetId);
+  player.cash = player.cash - trade.offerCash + trade.requestCash;
+  target.cash = target.cash - trade.requestCash + trade.offerCash;
+  trade.offerSpaces.forEach((space) => { game.owned[space] = target.id; });
+  trade.requestSpaces.forEach((space) => { game.owned[space] = player.id; });
+  game.message = `${player.name} and ${target.name} completed a trade.`;
+  game.log.push(game.message);
+  state.tycoonPanel = null;
+  state.notice = '';
+  syncTycoonGame();
 }
 
 function applyTycoonAction(playerId, action, actorUid) {
@@ -2077,6 +2188,7 @@ function attachTycoonHostListeners(roomId) {
     const action = snapshot.val();
     if (action?.uid) {
       if (action.action === 'leave') releaseTycoonSeat(action.playerId, action.uid);
+      else if (action.action?.type === 'trade') applyTycoonTrade(action.playerId, action.action, action.uid);
       else applyTycoonAction(action.playerId, action.action, action.uid);
     }
     remove(snapshot.ref).catch(showTycoonDatabaseError);
@@ -2226,6 +2338,12 @@ function createBoardGameData(gameId, playerIds = []) {
   throw new Error('This game does not support online rooms.');
 }
 
+function sanitizeBoardRoomPlayerName(value) {
+  return typeof value === 'string'
+    ? value.trim().slice(0, 20).replace(/[&<>"']/g, '') || 'Player'
+    : 'Player';
+}
+
 function setBoardGameData(gameId, data) {
   if (gameId === 'yahtzee') state.yahtzee = data;
   else if (gameId === 'chess') {
@@ -2274,6 +2392,7 @@ async function createBoardRoom(gameId) {
   } catch (error) {
     state.notice = `Could not create an online room: ${error.message}`;
     disconnectBoardRoom();
+    state.boardRoom = null;
   }
   render();
 }
@@ -2305,8 +2424,8 @@ function attachBoardRoomHostListeners(roomId) {
 
 async function addBoardRoomGuest(request) {
   const room = state.boardRoom;
-  const name = typeof request.name === 'string' ? request.name.trim().slice(0, 20) : '';
-  if (!room || typeof request.uid !== 'string' || typeof request.playerId !== 'string' || !name) return;
+  const name = sanitizeBoardRoomPlayerName(request.name);
+  if (!room || typeof request.uid !== 'string' || typeof request.playerId !== 'string') return;
   const existing = room.players.find((player) => player.authUid === request.uid || player.id === request.playerId);
   if (existing) {
     await set(ref(realtimeDb, `rooms/${room.id}/joinResults/${request.uid}`), 'accepted');
@@ -2331,8 +2450,9 @@ async function joinBoardRoom(roomId, name) {
     render();
     return;
   }
+  name = name.trim().slice(0, 20).replace(/[&<>"']/g, '');
   if (!name) {
-    state.boardRoomStatus = 'Enter a player name to join.';
+    state.boardRoomStatus = 'Enter a name without HTML symbols to join.';
     render();
     return;
   }
@@ -2355,16 +2475,29 @@ async function joinBoardRoom(roomId, name) {
       }
       if (room.closed) {
         state.boardRoomStatus = 'The host has closed this room.';
+        if (state.boardRoom) {
+          disconnectBoardRoom();
+          state.boardRoom = null;
+          state.boardRoomInviteId = null;
+          state.notice = state.boardRoomStatus;
+          const url = new URL(window.location.href);
+          url.searchParams.delete('boardRoom');
+          url.searchParams.delete('boardGame');
+          window.history.replaceState({}, '', url);
+        }
         render();
         return;
       }
-      const player = room.players?.find((candidate) => candidate.authUid === user.uid || candidate.id === playerId);
+      const players = Array.isArray(room.players)
+        ? room.players.map((candidate) => ({ ...candidate, name: sanitizeBoardRoomPlayerName(candidate.name) }))
+        : [];
+      const player = players.find((candidate) => candidate.authUid === user.uid || candidate.id === playerId);
       if (!player) {
         state.boardRoomStatus = 'Waiting for the host to accept your seat…';
         render();
         return;
       }
-      state.boardRoom = { id: roomId, gameId: room.gameId, playerId: player.id, uid: user.uid, host: false, players: room.players };
+      state.boardRoom = { id: roomId, gameId: room.gameId, playerId: player.id, uid: user.uid, host: false, players };
       state.playerId = player.id;
       state.game = room.gameId;
       state.boardRoomInviteId = null;
@@ -2376,6 +2509,7 @@ async function joinBoardRoom(roomId, name) {
 
     const resultUnsubscribe = onValue(ref(realtimeDb, `rooms/${roomId}/joinResults/${user.uid}`), (snapshot) => {
       if (snapshot.val() === 'full') state.boardRoomStatus = 'This room is full.';
+      else if (snapshot.val() === 'invalid') state.boardRoomStatus = 'Choose a name without HTML symbols.';
       else if (snapshot.val() === 'accepted' && !state.boardRoom) state.boardRoomStatus = 'You’re in — loading the game…';
       render();
     }, showBoardRoomError);
@@ -2426,7 +2560,7 @@ function sendBoardRoomAction(action) {
     render();
     return;
   }
-  push(ref(realtimeDb, `rooms/${room.id}/actions`), {
+  return push(ref(realtimeDb, `rooms/${room.id}/actions`), {
     uid: firebaseAuth.currentUser.uid,
     playerId: room.playerId,
     action,
@@ -2505,10 +2639,10 @@ function applyBoardRoomAction(playerId, actorUid, action) {
     } else {
       if (action.type !== 'pool-shot' || state.pool.turn !== playerIndex || state.pool.moving
         || !Number.isFinite(action.point?.x) || !Number.isFinite(action.point?.y)) return;
-      const canvas = app.querySelector('#pool-canvas');
-      if (!canvas) return;
+      const canvas = app.querySelector('#pool-canvas') ?? document.createElement('canvas');
+      canvas.width = 760;
+      canvas.height = 400;
       shootPool(state.pool, action.point, canvas);
-      render();
       return;
     }
   }
@@ -2554,7 +2688,7 @@ async function leaveBoardRoom() {
     room.closed = true;
     await publishBoardRoomSnapshot();
   } else if (room) {
-    sendBoardRoomAction({ type: 'leave' });
+    await sendBoardRoomAction({ type: 'leave' });
   }
   disconnectBoardRoom();
   state.boardRoom = null;
